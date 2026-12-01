@@ -2,6 +2,7 @@ package workflow
 
 import (
 	"io"
+	"reflect"
 	"testing"
 
 	"comfyloft/internal/httpx"
@@ -151,6 +152,63 @@ func TestPlanMediaUndeclaredContract(t *testing.T) {
 	}
 	if _, err := PlanMedia(entry, MediaCounts{Images: 3}, "requested", nil); err != nil {
 		t.Errorf("undeclared contract should not constrain: %v", err)
+	}
+}
+
+// A mode is a different graph, so it may state a different media contract — but only about the kinds it
+// actually states. The rest belong to the family: replacing the whole contract left a family's limit on clips or
+// sound undeclared under every one of its modes, so `PlanMedia` accepted a wire the mode's graph had no socket
+// for and the run answered without ever reading it (#348's silence, one kind over).
+func TestVariantMediaContractFallsBackToTheFamilyPerKind(t *testing.T) {
+	family := &Entry{
+		Name: "family",
+		Accepts: &Accepts{
+			Images:   &MediaLimit{Max: 4},
+			Videos:   &MediaLimit{Max: 0}, // the family takes no clip, in any mode
+			Audios:   &MediaLimit{Max: 2},
+			MinTotal: 1,
+			Note:     "connect a picture",
+		},
+		Variants: OrderedMap[*Variant]{Values: map[string]*Variant{
+			// A mode that names `images` and nothing else: it is narrower about pictures, and says
+			// nothing about clips, sound, the minimum or the note.
+			"edit": {Accepts: &Accepts{Images: &MediaLimit{Max: 1}}},
+		}},
+	}
+
+	edit := mergeVariant(family, "edit", family.Variants.Values["edit"])
+	if edit.Accepts == nil || edit.Accepts.Images == nil || edit.Accepts.Images.Max != 1 {
+		t.Fatalf("the mode's own image limit was not kept: %+v", edit.Accepts)
+	}
+	if edit.Accepts.Videos == nil || edit.Accepts.Videos.Max != 0 {
+		t.Errorf("the family's clip limit vanished under the mode: %+v", edit.Accepts)
+	}
+	if edit.Accepts.Audios == nil || edit.Accepts.Audios.Max != 2 {
+		t.Errorf("the family's audio limit vanished under the mode: %+v", edit.Accepts)
+	}
+	if edit.Accepts.MinTotal != 1 || edit.Accepts.Note != "connect a picture" {
+		t.Errorf("a mode stating neither stopped the family's rule: %+v", edit.Accepts)
+	}
+	// What the family forbids, the mode forbids too — the point of the merge.
+	if _, err := PlanMedia(edit, MediaCounts{Images: 1, Videos: 1}, "edit", nil); errorCode(t, err) != "unsupported_media" {
+		t.Errorf("a clip reached a mode whose family forbids clips: %v", err)
+	}
+	if _, err := PlanMedia(edit, MediaCounts{Images: 2}, "edit", nil); errorCode(t, err) != "unsupported_media" {
+		t.Errorf("the mode's own limit was not the one enforced: %v", err)
+	}
+	if _, err := PlanMedia(edit, MediaCounts{Images: 1}, "edit", nil); err != nil {
+		t.Errorf("what both allow was rejected: %v", err)
+	}
+
+	// A mode that states no contract at all is the family unchanged, as before.
+	quiet := mergeVariant(family, "edit", &Variant{})
+	if !reflect.DeepEqual(quiet.Accepts, family.Accepts) {
+		t.Errorf("a mode declaring nothing changed the contract: %+v", quiet.Accepts)
+	}
+	// And a family declaring nothing keeps the mode's own declaration — no empty contract is invented.
+	bare := mergeVariant(&Entry{Name: "bare"}, "edit", &Variant{Accepts: &Accepts{Images: &MediaLimit{Min: 1}}})
+	if bare.Accepts == nil || bare.Accepts.Images == nil || bare.Accepts.Images.Min != 1 || bare.Accepts.Videos != nil {
+		t.Errorf("a family declaring nothing overwrote the mode: %+v", bare.Accepts)
 	}
 }
 

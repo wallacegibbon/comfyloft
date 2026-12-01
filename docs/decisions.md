@@ -12771,3 +12771,49 @@ browser: the numbers were read out of the document and the code that draws it, n
 `frontend/src/pages/canvas/project.tsx` (the restore path),
 `frontend/src/pages/canvas/hooks/use-generation-runs.ts` (the first reference's shape at the press),
 `docs/protocol.md` (what `squareOf` means now). Amends #354 and #359.
+
+## 365. A mode's media declaration falls back to its family's, one kind at a time
+
+**Decision** `mergeVariant` merges `accepts` a kind at a time, through a new `mergeAccepts`
+(`internal/workflow/registry.go`): a kind the mode states is its own, and every kind it says nothing about keeps
+the family's. `minTotal` and `note` are asked the same way — a mode that states neither is not claiming the
+family's rule for them is wrong. The type already answers which question is being asked: a kind is a pointer, so
+`"videos": {"max": 0}` is a statement about video and an absent key is not one. Everything else a mode may
+replace — graph, bindings, defaults, `outputSize`, prompt handling, `outputs`, `mode`, `frameMode` — stays a
+whole-value swap, because each of those is one thing a mode either has its own of or inherits. The merger stays
+the only one: `render.go` publishes a mode's contract from `mergeVariant`'s result and `ValidateInputs`/`PlanMedia`
+read the same result, so a card and a run cannot be handed different contracts.
+
+**Why** Found while re-reading the tree, not from a report. Replacing the contract whole made a family's
+declaration invisible under every one of its modes. The shipped Qwen modes each declare `images` and nothing else:
+a family-level `videos: {"max": 0}` would have vanished under all four, a clip wired into an edit node would have
+passed `PlanMedia` (which reads the merged entry), reached `applyArrayBinding` with no socket to wire it into, and
+come back as a run that never read it — #348's failure, accepted then dropped then silent, one kind over and in a
+place no per-entry test can see, because the entry it breaks is the family and nothing runs a family directly.
+
+The gap is latent and stays latent. Read as data, `workflows/registry.json` holds no entry declaring `accepts`
+beside `variants`; dumping every shipped entry's effective contract — each family, and each of its modes merged —
+before and after this change gives byte-identical output for all 17 of them. No published answer moves.
+
+**Rejected** Having every mode restate every kind it means: four Qwen modes times three kinds is four more places
+a year from now to forget, and a mode should be able to say "the family's rule still holds" by saying nothing.
+Keeping the note in `docs/known-issues.md` instead of fixing it: that file's rule is that an entry leaves when it
+stops being a defect, and this one already carried its symptom, its cause and its preferred answer — the fix is
+that answer, so the entry goes with it.
+
+**Cost** A family-level declaration now reaches its modes, which is the point and is new reach: a family saying
+`videos: {"max": 0}` now forbids a clip in every one of its modes, where previously any mode declaring `images`
+erased the ban wholesale. A mode that genuinely wants more can still say so — its own kind wins. No shipped family
+states `accepts`, `minTotal` or a note beside variants, so today nothing moves.
+
+**Tested** `internal/workflow/media_test.go` (`TestVariantMediaContractFallsBackToTheFamilyPerKind`): a family
+declaring `images ≤4`, no video, `audio ≤2`, `minTotal 1` and a note, with one mode declaring only `images ≤1`,
+enforces the mode's image limit (two images → `unsupported_media`) *and* the family's clip ban (a clip →
+`unsupported_media`), and keeps the family's audio limit, minimum and note; a mode declaring nothing is the
+family's contract unchanged, and a family declaring nothing keeps the mode's declaration with no empty contract
+invented around it. The shipped effective contracts were dumped and diffed as above. `make check` (gofmt, vet,
+tests, deadcode) and `npm run check` pass, and `shipped_media_test.go`, `render_test.go` and `inputs_test.go`
+pass as they were written.
+
+**Where** `internal/workflow/registry.go` (`mergeAccepts`, and the one line of `mergeVariant` that now calls it),
+`internal/workflow/media_test.go`, `docs/known-issues.md` (the entry describing this stops being a defect).

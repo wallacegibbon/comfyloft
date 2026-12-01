@@ -450,16 +450,50 @@ func mergeVariant(entry *Entry, mode string, variant *Variant) *Entry {
 	if variant.Outputs != nil {
 		merged.Outputs = variant.Outputs
 	}
-	// A variant is a different graph, so it may declare a different media/mode contract; inheriting the
-	// parent's would describe the wrong wiring.
-	if variant.Accepts != nil {
-		merged.Accepts = variant.Accepts
-	}
+	merged.Accepts = mergeAccepts(entry.Accepts, variant.Accepts)
 	if variant.Mode != "" {
 		merged.Mode = variant.Mode
 	}
 	if variant.FrameMode != nil {
 		merged.FrameMode = variant.FrameMode
+	}
+	return &merged
+}
+
+// mergeAccepts is the media contract one mode runs: the kinds the mode states, and for every kind it says
+// nothing about, the family's.
+//
+// A variant is a different graph, so it may declare a different media/mode contract, and inheriting the parent's
+// wholesale would describe the wrong wiring. Replacing it wholesale was the other half of that mistake: the Qwen
+// modes each declare `images` and nothing else, so a limit the family drew on clips or sound would vanish under
+// all four — a wire `PlanMedia` then accepted, a socket `applyArrayBinding` had none for, and a run that quietly
+// never read it: #348's silence, one kind over.
+//
+// A kind is a pointer for exactly this question: `"videos": {"max": 0}` is a statement about video, and an absent
+// key is not one. `minTotal` and `note` are asked the same way — a mode that states neither is not claiming the
+// family's rule for them is wrong.
+func mergeAccepts(parent, variant *Accepts) *Accepts {
+	if variant == nil {
+		return parent
+	}
+	if parent == nil {
+		return variant
+	}
+	merged := *variant
+	if merged.Images == nil {
+		merged.Images = parent.Images
+	}
+	if merged.Videos == nil {
+		merged.Videos = parent.Videos
+	}
+	if merged.Audios == nil {
+		merged.Audios = parent.Audios
+	}
+	if merged.MinTotal == 0 {
+		merged.MinTotal = parent.MinTotal
+	}
+	if merged.Note == "" {
+		merged.Note = parent.Note
 	}
 	return &merged
 }
