@@ -77,4 +77,9 @@ today the file is always empty and both reads answer "". The only way to set an 
 **Fix to decide** Either finish it — a `PUT /api/resources/main-model` taking `{pack}` or `{workflow}` and `file`,
 which is what the two methods already speak, plus the control in the resource centre — or delete the store and the
 read paths that ask it, so the resource centre stops describing a choice nobody can make. Keeping it half-wired
-costs a store, an index, two lookups and a payload shape that can never be populated.
+costs a store, an index, two lookups, a payload shape that can never be populated, and a tag in the resource
+centre that is read from it (`overridden`, set from a workflow's selected model — which is always none).
+
+This is not a new finding: [decisions #107](decisions.md) removed the route and named this cost in its own
+**Cost** section, and #37 removed the picker that route served. It stays here because the cost is still being
+paid, and the file someone reads looking for problems is where a still-open question belongs.
