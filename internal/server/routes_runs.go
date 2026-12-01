@@ -251,7 +251,8 @@ func (s *Server) resolveWorkflow(name string) (*workflow.Entry, error) {
 }
 
 // runTimeout picks how long a run of an artifact kind may take before the server stops waiting for
-// it. Each kind has its own setting (`requestTimeoutMs`, `videoTimeoutMs`, `audioTimeoutMs`).
+// it. Each kind has its own limit in the configuration, because the kinds are minutes apart in what
+// they cost.
 func (s *Server) runTimeout(object string) int {
 	switch object {
 	case task.ObjectVideo:
