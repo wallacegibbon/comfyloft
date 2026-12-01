@@ -12914,3 +12914,33 @@ Go test reads a run record's single-file fields any more.
 `FileNames`, `OutputPath`, `Options`), `internal/server/routes_runs.go` (`runOutputs`),
 `internal/server/routes_canvas.go` (`canvasFileURL`). Completes #156: the run record describes its files, and the
 route that serves them names where they live.
+## 368. The config keeps one list of models: the channels
+
+**Decision** `AiConfig.models` — a flat list of every model's encoded name — is gone. The models are
+`channels[].models`, and anything that wants a list of them builds it from the channels at the point it asks
+(`selectableModelsByCapability`, `channelModelEntries`, `modelsFromSelections`). A picker with no capability
+named now gets every channel model rather than the flat list, which is the same answer, obtained from the one
+place that has it.
+
+**Why** The field was a second statement of a fact the channels already state, kept in step by two writers
+(`hydrateConfig` and the server sync) — the same shape as the mirror #367 removed on the server's side, and with
+the same failure mode: a reader could not tell whether the list was authoritative or a stale copy. It was also
+the field two UI conditions asked, which is how the duplication became visible — the model picker's empty-list
+message tested `config.models.length`, so what it said depended on whether a writer had run, not on whether the
+server has models. It reads the channels now. Nothing else wanted the flat list; `modelOptionsFromChannels` and
+its deduplicating helper went with it.
+
+**Cost** A stored settings file still holds a `models` array; it is ignored on read and dropped on the next
+write, so the field disappears by itself. A config with no channels at all — only one hand-edited or written
+before channels existed — can only offer the models its per-kind selections name; that is `modelsFromSelections`,
+and the picker says "add models first" when even that is empty, which is what its message now correctly reports.
+
+**Tested** `frontend/tests/model-selection.test.ts`, `server-models.test.ts`, `contract-controls.test.ts` and the
+API run tests still pass (711 total); the two fixtures that carried a flat `models` list pass without it, which is
+the check that nothing reads it any more. `npm run check` (types, exports, i18n parity, dead names, formatting)
+passes, and the copy string the unreachable branch used is removed from both locales.
+
+**Where** `frontend/src/stores/use-config-store.ts` (`AiConfig`, `hydrateConfig`,
+`selectableModelsByCapability`, `modelsFromSelections`, `resolveModelChannel`),
+`frontend/src/hooks/use-local-server-sync.ts`, `frontend/src/components/model-picker.tsx`. Follows #367's rule one
+level up: one fact, one place, and anything that needs it derives it from there.

@@ -152,7 +152,6 @@ export type AiConfig = {
     outpaint?: { left: number; top: number; right: number; bottom: number; width: number; height: number };
     layout?: { summary: string; regions: Array<{ id: string; label: "object" | "character" | "text"; caption: string; text?: string; x: number; y: number; width: number; height: number }>; width?: number; height?: number };
     systemPrompt: string;
-    models: string[];
     quality: string;
     size: string;
     background: string;
@@ -198,7 +197,6 @@ export const defaultConfig: AiConfig = {
     videoMode: "text",
     videoSelfLiftMode: "fast",
     systemPrompt: "",
-    models: [],
     quality: "auto",
     // No shape stated. What a picture is drawn at is the graph's answer, not a number to guess here: the server
     // publishes the shape each graph draws unasked, and the card is drawn at that (#359). A default of "1:1" here
@@ -232,9 +230,9 @@ const IMAGE_KEYWORDS = ["seedream", "gpt-image", "image", "dall-e", "dalle", "im
 /**
  * Best-effort capability for a bare model name.
  *
- * Only a stored config that predates `ChannelModel` can contain one: everything the canvas writes
- * today is an object with a capability, and the server reports the kind itself (`type`). It stays as
- * the fallback for that legacy shape rather than dropping the model.
+ * Every model a channel offers comes from the server, which says what it is; the only names that arrive
+ * without one are the selections of a config that has no channels (`modelsFromSelections`). Guessing from the
+ * name keeps such a model usable instead of dropping it — the name is the only evidence there is.
  */
 function guessCapability(name: string): ModelCapability {
     const value = name.toLowerCase();
@@ -271,9 +269,9 @@ export function resolveModelForCapability(config: AiConfig, currentModel: string
     return fallbackModel;
 }
 
+/** The models a picker may offer: every channel's, filtered by capability when one is named. */
 export function selectableModelsByCapability(config: AiConfig, capability?: ModelCapability) {
-    if (!capability) return config.models;
-    return config.channels.flatMap((channel) => channel.models.filter((model) => model.capability === capability).map((model) => encodeChannelModel(channel.id, model.name)));
+    return config.channels.flatMap((channel) => channel.models.filter((model) => !capability || model.capability === capability).map((model) => encodeChannelModel(channel.id, model.name)));
 }
 
 function channelModelEntries(config: AiConfig) {
@@ -470,7 +468,6 @@ function hydrateConfig(stored: Partial<AiConfig>): AiConfig {
     delete (config as { asrModel?: unknown }).asrModel;
     if (!Array.isArray(stored.channels)) config.channels = [];
     const channels = normalizeChannels(config);
-    const models = modelOptionsFromChannels(channels);
     // A *default* is picked from the entries a fresh node can start on: a tool (an upscaler, an
     // interpolation) takes a picture or a clip and has nothing to be asked, so it is never the answer to
     // "which model does a new image node use" — it is only ever set on a node deliberately.
@@ -483,7 +480,6 @@ function hydrateConfig(stored: Partial<AiConfig>): AiConfig {
         ...config,
         model: pickModel(config.model || config.imageModel, imageOptions),
         channels,
-        models,
         imageModel: pickModel(config.imageModel || config.model, imageOptions),
         videoModel: pickModel(config.videoModel, videoOptions),
         textModel: "",
@@ -713,10 +709,6 @@ export function modelOptionLabel(config: AiConfig, value: string) {
     return channel ? i18n.t("settingsPanels.model.withChannel", { model: decoded.model, channel: channelName(channel) }) : decoded.model;
 }
 
-export function modelOptionsFromChannels(channels: ModelChannel[]) {
-    return uniqueModelOptions(channels.flatMap((channel) => channel.models.map((model) => encodeChannelModel(channel.id, model.name))));
-}
-
 function resolveModelChannel(config: AiConfig, value: string) {
     const decoded = decodeChannelModel(value);
     const model = decoded?.model || value;
@@ -728,7 +720,7 @@ function resolveModelChannel(config: AiConfig, value: string) {
             id: "default",
             name: i18n.t("config.channels.defaultName"),
             baseUrl: config.baseUrl,
-            models: config.models.map(modelOptionName).map((name) => ({ name, capability: guessCapability(name) })),
+            models: modelsFromSelections(config),
         })
     );
 }
@@ -740,6 +732,16 @@ export function resolveModelRequestConfig(config: AiConfig, value: string) {
         model: modelOptionName(value || config.model),
         baseUrl: channel.baseUrl,
     };
+}
+
+/**
+ * Bring a config with no channels to the shape the rest of this file expects.
+ *
+ * Only a document from before channels can look like this: every one written since has at least the local
+ * channel, whose models come from the server. What is left to work with is the models the selections name.
+ */
+function modelsFromSelections(config: AiConfig) {
+    return normalizeChannelModels([config.model, config.imageModel, config.videoModel, config.textModel, config.audioModel].filter(Boolean).map(modelOptionName));
 }
 
 function normalizeChannels(config: AiConfig) {
@@ -758,7 +760,7 @@ function normalizeChannels(config: AiConfig) {
                 id: "default",
                 name: i18n.t("config.channels.defaultName"),
                 baseUrl: config.baseUrl || defaultConfig.baseUrl,
-                models: normalizeChannelModels([config.model, config.imageModel, config.videoModel, config.textModel, config.audioModel].map(modelOptionName)),
+                models: modelsFromSelections(config),
             }),
         );
     }
@@ -768,8 +770,4 @@ function normalizeChannels(config: AiConfig) {
 /** Every channel in this build points at the local server; there is no cloud default. */
 function defaultBaseUrl() {
     return LOCAL_SERVER_BASE_URL;
-}
-
-function uniqueModelOptions(models: string[]) {
-    return Array.from(new Set((models || []).map((model) => model.trim()).filter(Boolean)));
 }

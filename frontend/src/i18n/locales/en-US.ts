@@ -79,7 +79,6 @@ export default {
         model: {
             select: "Select model",
             withChannel: "{{model}} ({{channel}})",
-            assign: "Assign a model for {{capability}} in the server settings",
             noMatch: "No matching {{capability}} models",
             addFirst: "Add models to the server in Settings first",
             defaultBase: "Default base",

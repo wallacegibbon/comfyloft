@@ -4,7 +4,7 @@ import { isLocalServerUrl, LOCAL_SERVER_BASE_URL } from "@/constant/app-mode";
 import { serverModels, modelSignature, pickModelOption } from "@/lib/server-models";
 import { noteServerError } from "@/services/api/server-status";
 import { requestWorkflows } from "@/services/api/workflows";
-import { encodeChannelModel, modelOptionsFromChannels, useConfigStore, type ChannelModel, type ModelCapability } from "@/stores/use-config-store";
+import { encodeChannelModel, useConfigStore, type ChannelModel, type ModelCapability } from "@/stores/use-config-store";
 
 const SYNC_INTERVAL_MS = 8000;
 const REQUEST_TIMEOUT_MS = 4000;
@@ -34,7 +34,6 @@ export function useLocalServerSync() {
                 config: {
                     ...config,
                     channels,
-                    models: modelOptionsFromChannels(channels),
                     imageModel: pickModelOption("image", config.imageModel, defaultOptionsFor("image")),
                     videoModel: pickModelOption("video", config.videoModel, defaultOptionsFor("video")),
                     audioModel: pickModelOption("audio", config.audioModel, defaultOptionsFor("audio")),

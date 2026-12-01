@@ -39,7 +39,6 @@ const server = () =>
         apiKey: "local",
         apiFormat: "openai",
         channels: [],
-        models: ["image-qwen21"],
         model: "image-qwen21",
         imageModel: "image-qwen21",
         size: "1024x1024",

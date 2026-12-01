@@ -40,7 +40,6 @@ const server = (overrides: Record<string, unknown> = {}) =>
         apiKey: "local",
         apiFormat: "openai",
         channels: [],
-        models: ["video-h3-frames"],
         model: "video-h3-frames",
         videoModel: "video-h3-frames",
         videoSeconds: "5",

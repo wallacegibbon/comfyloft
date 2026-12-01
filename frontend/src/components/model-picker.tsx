@@ -103,10 +103,11 @@ export function ModelPicker({ config, value, onChange, capability, className, fu
     );
 }
 
+/** Why the list is empty, said as what to do about it: add models to a channel, or pick another capability. */
 function emptyModelLabel(config: AiConfig, capability?: ModelCapability) {
+    if (!config.channels.some((channel) => channel.models.length)) return i18n.t("settingsPanels.model.addFirst");
     const label = capability ? i18n.t(`settingsPanels.model.capabilities.${capability}`) : "";
-    if (capability && config.models.length) return i18n.t("settingsPanels.model.assign", { capability: label });
-    return config.models.length ? i18n.t("settingsPanels.model.noMatch", { capability: label }) : i18n.t("settingsPanels.model.addFirst");
+    return i18n.t("settingsPanels.model.noMatch", { capability: label });
 }
 
 function ModelLabel({ config, model }: { config: AiConfig; model: string }) {

@@ -124,7 +124,6 @@ export default {
         model: {
             select: "选择模型",
             withChannel: "{{model}}（{{channel}}）",
-            assign: "请先在服务里为{{capability}}指定模型",
             noMatch: "暂无匹配的{{capability}}模型",
             addFirst: "请先到设置里为服务添加模型",
             defaultBase: "默认底模",
