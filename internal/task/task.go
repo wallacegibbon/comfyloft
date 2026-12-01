@@ -10,7 +10,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net/url"
 	"os"
 	"path/filepath"
 	"sort"
@@ -35,27 +34,9 @@ const (
 	ObjectText  = "text"
 )
 
-// extensionsByObject is the set of file extensions a finished run of that object can
-// have. Reconciliation uses it to find an output whose path was never recorded (older
-// records stored no path at all) and to pick a default MIME type.
-var extensionsByObject = map[string][]string{
-	ObjectImage: {".png", ".jpg", ".jpeg", ".webp"},
-	ObjectVideo: {".mp4", ".webm", ".mov"},
-	ObjectAudio: {".mp3", ".flac", ".wav", ".opus", ".ogg", ".m4a"},
-	ObjectText:  {".txt"},
-}
-
-// normalizeObject keeps historical records (which were always video) working.
-func normalizeObject(object string) string {
-	if object == "" {
-		return ObjectVideo
-	}
-	return object
-}
-
 // defaultMimeType is the fallback when a run reports no MIME type of its own.
 func defaultMimeType(object string) string {
-	switch normalizeObject(object) {
+	switch object {
 	case ObjectImage:
 		return "image/png"
 	case ObjectAudio:
@@ -67,22 +48,15 @@ func defaultMimeType(object string) string {
 	}
 }
 
-// candidateOutputPaths lists where a reconciled run's file may live, most likely first.
-func candidateOutputPaths(outputDir, id, object string) []string {
-	extensions := extensionsByObject[normalizeObject(object)]
-	paths := make([]string, 0, len(extensions))
-	for _, extension := range extensions {
-		paths = append(paths, filepath.Join(outputDir, id+extension))
-	}
-	return paths
-}
-
-// TaskOutput is one artifact a finished run produced. A run normally has one; an image
-// request with count > 1 has several, and the canvas shows them as a batch.
+// TaskOutput is one artifact a finished run produced, and the record of where its bytes are. A run
+// normally has one; an image request with count > 1 has several, and the canvas shows them as a batch.
+//
+// It names the file, not an address: the URL a browser fetches is built by the route that serves it
+// (`runOutputs`), from the canvas the run belongs to, so the record cannot carry a stale host and a
+// canvas's files never move between canvases.
 type TaskOutput struct {
 	Index    int    `json:"index"`
 	File     string `json:"file"`
-	URL      string `json:"url"`
 	MimeType string `json:"mimeType"`
 	Bytes    int64  `json:"bytes"`
 }
@@ -106,13 +80,10 @@ type Task struct {
 	// Resumed marks a task the server picked up again after restarting: it was submitted, the render kept
 	// going on ComfyUI, and only the watching was lost. The canvas reads it to say "waiting for the result,
 	// progress unavailable" instead of showing a progress bar that will not move (#236).
-	Resumed  bool    `json:"resumed,omitempty"`
-	URL      *string `json:"url"`
-	File     *string `json:"file"`
-	MimeType *string `json:"mimeType"`
-	Bytes    int64   `json:"bytes"`
-	// Outputs is the full artifact list. File/URL/MimeType/Bytes above mirror the first
-	// one for the legacy single-file endpoints and for records written before this field.
+	Resumed bool `json:"resumed,omitempty"`
+	// Outputs is the artifact list: the only statement of what a run wrote. A run that produced one
+	// file has a list of one — there is no second, single-file field to keep in step with it, and the
+	// address a file is served at is derived from these paths by the route that serves them.
 	Outputs []TaskOutput `json:"outputs,omitempty"`
 	Error   *string      `json:"error"`
 	// Ask names whoever is waiting to be told how this run went — the agent session that called
@@ -182,7 +153,6 @@ type RunFunc func(task *Task, progress func(Update), ctx context.Context) (*Resu
 // Store is the job queue and its on-disk record.
 type Store struct {
 	dataDir       string
-	publicBaseURL string
 	logger        *logx.Logger
 	retentionDays int
 	maxTasks      int
@@ -209,7 +179,6 @@ type Options struct {
 	// FilesDirFor resolves the directory a canvas keeps its files in. Outputs are written there, so a
 	// run's artifacts live beside the document that names them (docs/decisions.md #156).
 	FilesDirFor   func(canvasID string) (string, error)
-	PublicBaseURL string
 	Logger        *logx.Logger
 	RetentionDays int
 	MaxTasks      int
@@ -222,7 +191,6 @@ func New(opts Options) (*Store, error) {
 	}
 	return &Store{
 		dataDir:       opts.DataDir,
-		publicBaseURL: opts.PublicBaseURL,
 		logger:        opts.Logger,
 		retentionDays: opts.RetentionDays,
 		maxTasks:      opts.MaxTasks,
@@ -263,27 +231,13 @@ func (s *Store) Load() {
 
 // reconcileLocked repairs a record that no longer matches the filesystem.
 //
-// Older versions did not store the file path at all, so a completed task could look
-// failed after a restart even though its video was still on disk.
+// A record and its files are two writes, so a crash between them leaves a record claiming a completion
+// the disk has no bytes for — or bytes the record never named, which is the same lie seen from the other
+// side. Both are answered from the one question, *are all the files this record names there?*: the files
+// are what the canvas will be asked to show, so when the two disagree it is the status that changes.
+// A record with no artifacts at all has nothing to be present, and is not a completion.
 func (s *Store) reconcileLocked(task *Task) {
-	if task.File == nil || *task.File == "" {
-		dir, err := s.filesDirFor(task.Canvas)
-		if err != nil {
-			dir = ""
-		}
-		for _, candidate := range candidateOutputPaths(dir, task.ID, task.Object) {
-			if util.Exists(candidate) {
-				value := candidate
-				task.File = &value
-				break
-			}
-		}
-	}
-	if task.File != nil && util.Exists(*task.File) {
-		if task.URL == nil {
-			value := s.publicURL(task.Canvas, filepath.Base(*task.File))
-			task.URL = &value
-		}
+	if outputsPresent(task) {
 		if task.Status != "completed" {
 			task.Status = "completed"
 			task.Progress = 1
@@ -311,17 +265,37 @@ func (s *Store) reconcileLocked(task *Task) {
 		return
 	}
 	if task.Status == "completed" {
+		// The record claims a finished run and the disk disagrees. Which half of the claim broke is
+		// worth saying: the files it named are gone, or it never named any and produced nothing.
+		message := "the output files this run produced are gone"
+		if len(task.Outputs) == 0 {
+			message = "this run produced no output"
+		}
 		task.Status = "failed"
-		message := "output file is missing"
 		task.Error = &message
 		completed := util.NowIso()
 		task.CompletedAt = &completed
 	}
 }
 
-// Create registers a new queued task. The object says what the run produces; it decides
-// the fallback MIME type and where reconciliation looks for the output file. `ask` is the agent
-// waiting to be told how it went, or nil for a run the user started.
+// outputsPresent is whether every artifact the record names is on disk. A record that names nothing
+// is not a completion: the list is the only statement of what a run wrote (#156), and reconciliation
+// reads that statement rather than searching the canvas directory for files that happen to be there.
+func outputsPresent(task *Task) bool {
+	if len(task.Outputs) == 0 {
+		return false
+	}
+	for _, output := range task.Outputs {
+		if output.File == "" || !util.Exists(output.File) {
+			return false
+		}
+	}
+	return true
+}
+
+// Create registers a new queued task. The object says what the run produces, which is what decides the
+// fallback MIME type of a file the graph did not name. `ask` is the agent waiting to be told how it went,
+// or nil for a run the user started.
 //
 // The returned record is the live one the queue will mutate: read it through Get when the value is
 // about to be serialised, or the read races the worker.
@@ -330,7 +304,7 @@ func (s *Store) Create(canvasID, object, model string, request map[string]any, a
 	task := &Task{
 		ID:        util.RandomID("task_"),
 		Canvas:    canvasID,
-		Object:    normalizeObject(object),
+		Object:    object,
 		Status:    "queued",
 		Progress:  0,
 		Model:     model,
@@ -581,11 +555,6 @@ func (s *Store) pump(run RunFunc) {
 				task.PromptID = &promptID
 			}
 			task.Outputs = outputs
-			first := outputs[0]
-			task.URL = &first.URL
-			task.File = &first.File
-			task.MimeType = &first.MimeType
-			task.Bytes = first.Bytes
 			completed := util.NowIso()
 			task.CompletedAt = &completed
 		}
@@ -708,13 +677,6 @@ func (s *Store) OutputPath(canvasID, id string, index int) string {
 		return ""
 	}
 	files := stored.Outputs
-	if len(files) == 0 {
-		// A record written before multi-output tasks existed carries only the first file.
-		if index != 0 || stored.File == nil || *stored.File == "" {
-			return ""
-		}
-		return s.withinOutput(canvasID, *stored.File)
-	}
 	if index < 0 || index >= len(files) {
 		return ""
 	}
@@ -741,10 +703,11 @@ func (s *Store) withinOutput(canvasID, path string) string {
 	return resolved
 }
 
-// saveOutputs writes every artifact of a run and returns their public projection.
+// saveOutputs writes every artifact of a run and records where each one landed.
 //
-// Names are `<id>.<ext>` for the first output and `<id>-2.<ext>` after that, so a batch is
-// recognisable on disk and the first file keeps the historical name.
+// Names are `<id>.<ext>` for the first output and `<id>-2.<ext>` after that. Nothing reads the name
+// back — the record holds every path — so the pattern is there for a person looking at a canvas
+// directory, who can then see which files one run made.
 func (s *Store) saveOutputs(canvasID, id, object string, files []ResultFile) ([]TaskOutput, error) {
 	dir, err := s.filesDirFor(canvasID)
 	if err != nil {
@@ -768,7 +731,6 @@ func (s *Store) saveOutputs(canvasID, id, object string, files []ResultFile) ([]
 		outputs = append(outputs, TaskOutput{
 			Index:    index,
 			File:     target,
-			URL:      s.publicURL(canvasID, filename),
 			MimeType: mimeType,
 			Bytes:    int64(len(file.Buffer)),
 		})
@@ -788,9 +750,6 @@ func (s *Store) FileNames(canvasID string) []string {
 	for _, task := range s.tasks {
 		if task.Canvas != canvasID {
 			continue
-		}
-		if task.File != nil && *task.File != "" {
-			seen[filepath.Base(*task.File)] = struct{}{}
 		}
 		for _, output := range task.Outputs {
 			if output.File != "" {
@@ -832,11 +791,6 @@ func collectMediaNames(value any, into map[string]struct{}) {
 			collectMediaNames(item, into)
 		}
 	}
-}
-
-// publicURL is where a browser fetches one file of a canvas.
-func (s *Store) publicURL(canvasID, filename string) string {
-	return s.publicBaseURL + "/api/canvases/" + url.PathEscape(canvasID) + "/files/" + url.PathEscape(filename)
 }
 
 // PersistNow writes the task list synchronously.

@@ -16,7 +16,6 @@ import (
 	"context"
 	"encoding/base64"
 	"net/http"
-	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -109,7 +108,7 @@ func uploadPayload(canvasID string, file *upload.File) map[string]any {
 		"mime":       file.MimeType,
 		"bytes":      file.Bytes,
 		"created_at": file.CreatedAt,
-		"url":        "/api/canvases/" + url.PathEscape(canvasID) + "/files/" + url.PathEscape(file.ID),
+		"url":        canvasFileURL(canvasID, file.ID),
 	}
 }
 
@@ -251,8 +250,8 @@ func (s *Server) resolveWorkflow(name string) (*workflow.Entry, error) {
 	return resolved.Entry, nil
 }
 
-// runTimeout picks the timeout for an artifact kind. Video and audio default to no limit; images
-// keep the historical request timeout.
+// runTimeout picks how long a run of an artifact kind may take before the server stops waiting for
+// it. Each kind has its own setting (`requestTimeoutMs`, `videoTimeoutMs`, `audioTimeoutMs`).
 func (s *Server) runTimeout(object string) int {
 	switch object {
 	case task.ObjectVideo:
@@ -524,27 +523,18 @@ func (s *Server) runProgress(stored *task.Task) map[string]any {
 	return progress
 }
 
-// runOutputs renders the artifact list. Records written before multi-output tasks existed carry
-// only the first file, so it is synthesized from the legacy fields.
+// runOutputs renders the artifact list. The address each file is served at is built here, from the
+// canvas the run belongs to — the record names the file, not an address (#156).
 func (s *Server) runOutputs(stored *task.Task) []map[string]any {
-	outputs := stored.Outputs
-	if len(outputs) == 0 && stored.File != nil && *stored.File != "" {
-		outputs = []task.TaskOutput{{
-			Index:    0,
-			File:     *stored.File,
-			MimeType: deref(stored.MimeType),
-			Bytes:    stored.Bytes,
-		}}
-	}
-	rows := make([]map[string]any, 0, len(outputs))
-	for index, output := range outputs {
+	rows := make([]map[string]any, 0, len(stored.Outputs))
+	for index, output := range stored.Outputs {
 		rows = append(rows, map[string]any{
 			"index":    index,
 			"kind":     stored.Object,
 			"mime":     output.MimeType,
 			"bytes":    output.Bytes,
 			"filename": filepath.Base(output.File),
-			"url":      "/api/canvases/" + url.PathEscape(stored.Canvas) + "/files/" + url.PathEscape(filepath.Base(output.File)),
+			"url":      canvasFileURL(stored.Canvas, filepath.Base(output.File)),
 		})
 	}
 	return rows

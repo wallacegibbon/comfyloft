@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"net/url"
 	"os"
 	"strings"
 	"time"
@@ -121,6 +122,15 @@ func (s *Server) handleCanvasDelete(ctx *httpx.Ctx) error {
 func (s *Server) canvasExists(id string) bool {
 	_, err := s.canvases.Read(id)
 	return err == nil
+}
+
+// canvasFileURL is the address of one file in one canvas.
+//
+// The canvas directory owns its files and the browser is given a root-relative address, so nothing
+// anywhere stores a host with the file: a canvas moved to another machine keeps working, and a run
+// record never carries an address that could go stale.
+func canvasFileURL(canvasID, name string) string {
+	return "/api/canvases/" + url.PathEscape(canvasID) + "/files/" + url.PathEscape(name)
 }
 
 // handleCanvasFile implements GET /api/canvases/{id}/files/{name}.

@@ -100,7 +100,6 @@ func New(cfg *config.Config, logger *logx.Logger) (*Server, error) {
 	tasks, err := task.New(task.Options{
 		DataDir:       cfg.DataDir,
 		FilesDirFor:   canvases.FilesPath,
-		PublicBaseURL: cfg.PublicBaseURL,
 		Logger:        logger,
 		RetentionDays: cfg.TaskRetentionDays,
 		MaxTasks:      cfg.MaxStoredTasks,

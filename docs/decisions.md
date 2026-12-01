@@ -12861,3 +12861,56 @@ three cards already on that canvas measured a −0.3px band at the same zoom, wh
 **Where** `frontend/src/lib/canvas/canvas-node-size.ts` (`splitGridBoxes`, `SplitPieceShape`),
 `frontend/src/pages/canvas/hooks/use-image-editors.ts` (`splitImageNode` places by the grid's measures). Applies
 #364 and amends #359's split case.
+
+---
+
+## 367. A run record names its artifacts once, and reconciliation asks one question
+
+**Decision** `Task.Outputs` is the only statement of what a run wrote. The single-file mirror
+(`File`/`URL`/`MimeType`/`Bytes` on the record) and `TaskOutput.URL` are gone: a run that produced one file has a
+list of one. Nothing in the record names an address — the URL a browser fetches is built by the route that serves
+the file (`canvasFileURL`, `internal/server/routes_canvas.go`), from the canvas the run belongs to — so the task
+store no longer needs a public base URL at all, and no stored record can carry a host or an address that went
+stale. Reconciliation asks one question, `outputsPresent`: *are all the files this record names on disk?* The
+search for a file by extension (`extensionsByObject`, `candidateOutputPaths`) is gone with it.
+
+**Why** The record stated one fact twice, and the weaker statement kept winning. `OutputPath` answered from the
+old single-file path whenever the list was empty, and `runOutputs` synthesised an address for that one file
+because the record "could not know the count" (#156) — while the same record already held the list, with two
+real paths in it, for a split card to read. A completed run whose named file was missing was answered as failed
+even when its canvas held every byte the run made; a run left mid-flight was repaired by guessing an extension
+from a table (`image → .png, .jpg, .jpeg, .webp`) and inventing a mime type for whatever turned up. Two
+questions could disagree, so the disagreement had to be arbitrated in code that had no way to know which side was
+true. There is one question now, and it is the one the canvas actually needs answered: what it will be asked to
+show is present.
+
+**What a record with no artifacts means** A record naming nothing produced nothing. Reconciliation used to search
+for files instead, which quietly admitted that "nothing named" might still be a finished run; the answer now is
+that a run whose record names no artifacts is not one the canvas can show, and the message says which half broke
+— the files it named are gone, or nothing was produced. A run the server was watching when it stopped is still
+re-attached by prompt id rather than answered from the filesystem (#236), which is the case the search was
+standing in for.
+
+**Cost** Old records — the ones written before the artifact list existed — read as a run that produced nothing.
+Checked against this machine's `data/tasks.json`: 173 records, 166 with artifact lists, and all 7 without one are
+`cancelled` or `failed`, which reconciliation does not touch, so existing data reads the same after the change.
+A record that really predates the list keeps its files on disk and its canvas keeps showing them (a node names
+its picture by file, not by run), so what is lost is the run's own status — and it is wrong in a way that can be
+read, not in a way that hides a picture. The extension table is gone too: if a future case needs to find files a
+record never named, that is a repair that *adds* to the list, and it will have to say so.
+
+**Tested** `internal/task/task_test.go`: the video run's test asserts the artifact itself — one entry, its path on
+disk, its mime, its bytes — and reloads the store through that path, so the persisted record is what is checked,
+not the mirror; `TestReconcileAnswersFromTheFilesItNames` covers the four answers reconciliation can give (a
+run interrupted with its file on disk completes, a completed record whose file is gone fails with the reason, a
+batch with 1 of 2 present is not a completion, a record naming nothing is not a completion);
+`TestTaskStoresEveryOutput` checks a two-piece batch keeps two distinct paths in order and that an out-of-range
+index has no path; the cleanup test proves a pruned record's file survives through the path its record named;
+`TestOutputPathRejectsEscapingFile` still rejects a record pointing outside the canvas. `make check`, the Go suite
+(including `-race`), and the frontend suite (711) pass; `check:decisions` resolves every citation here, and no
+Go test reads a run record's single-file fields any more.
+
+**Where** `internal/task/task.go` (`Task`, `TaskOutput`, `outputsPresent`, `reconcileLocked`, `saveOutputs`,
+`FileNames`, `OutputPath`, `Options`), `internal/server/routes_runs.go` (`runOutputs`),
+`internal/server/routes_canvas.go` (`canvasFileURL`). Completes #156: the run record describes its files, and the
+route that serves them names where they live.

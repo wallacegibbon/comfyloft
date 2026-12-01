@@ -24,10 +24,9 @@ func newStore(t *testing.T) *Store {
 		t.Fatalf("mkdir: %v", err)
 	}
 	store, err := New(Options{
-		DataDir:       dir,
-		FilesDirFor:   func(string) (string, error) { return files, nil },
-		PublicBaseURL: "http://127.0.0.1:8190",
-		Logger:        logx.NewWithWriter("test", os.Stderr),
+		DataDir:     dir,
+		FilesDirFor: func(string) (string, error) { return files, nil },
+		Logger:      logx.NewWithWriter("test", os.Stderr),
 	})
 	if err != nil {
 		t.Fatalf("New: %v", err)
@@ -93,19 +92,23 @@ func TestTaskCompletesAndPersists(t *testing.T) {
 	waitFor(t, "completion", func() bool { return store.Get(created.ID).Status == "completed" })
 
 	done := store.Get(created.ID)
-	if done.File == nil || !fileExists(*done.File) {
-		t.Fatalf("output file was not written: %v", done.File)
+	if len(done.Outputs) != 1 {
+		t.Fatalf("outputs = %v, want one artifact", done.Outputs)
 	}
-	if done.URL == nil || *done.URL == "" {
-		t.Error("expected a public URL")
+	first := done.Outputs[0]
+	if !fileExists(first.File) {
+		t.Fatalf("output file was not written: %v", first.File)
 	}
-	if done.Bytes != int64(len("VIDEO")) {
-		t.Errorf("bytes = %d, want %d", done.Bytes, len("VIDEO"))
+	if first.MimeType != "video/mp4" {
+		t.Errorf("mime = %q, want video/mp4", first.MimeType)
+	}
+	if first.Bytes != int64(len("VIDEO")) {
+		t.Errorf("bytes = %d, want %d", first.Bytes, len("VIDEO"))
 	}
 
 	path := store.OutputPath(testCanvas, created.ID, 0)
 	if path == "" {
-		t.Fatal("ContentPath returned empty for a completed task")
+		t.Fatal("OutputPath returned empty for a completed task")
 	}
 	data, err := os.ReadFile(path)
 	if err != nil || string(data) != "VIDEO" {
@@ -114,10 +117,9 @@ func TestTaskCompletesAndPersists(t *testing.T) {
 
 	// A fresh store must reconcile the persisted record rather than mark it failed.
 	reloaded, err := New(Options{
-		DataDir:       filepath.Dir(filepath.Dir(*done.File)),
-		FilesDirFor:   func(string) (string, error) { return filepath.Dir(*done.File), nil },
-		PublicBaseURL: "http://127.0.0.1:8190",
-		Logger:        logx.NewWithWriter("test", os.Stderr),
+		DataDir:     filepath.Dir(filepath.Dir(first.File)),
+		FilesDirFor: func(string) (string, error) { return filepath.Dir(first.File), nil },
+		Logger:      logx.NewWithWriter("test", os.Stderr),
 	})
 	if err != nil {
 		t.Fatalf("reload New: %v", err)
@@ -154,10 +156,9 @@ func TestANoticeNobodyHeardIsOwedUntilItIsPaid(t *testing.T) {
 
 	// A reloaded store still owes it: the flag is part of the record, or a restart would lose the answer.
 	reloaded, err := New(Options{
-		DataDir:       store.dataDir,
-		FilesDirFor:   func(string) (string, error) { return filepath.Join(store.dataDir, "files"), nil },
-		PublicBaseURL: "http://127.0.0.1:8190",
-		Logger:        logx.NewWithWriter("test", os.Stderr),
+		DataDir:     store.dataDir,
+		FilesDirFor: func(string) (string, error) { return filepath.Join(store.dataDir, "files"), nil },
+		Logger:      logx.NewWithWriter("test", os.Stderr),
 	})
 	if err != nil {
 		t.Fatalf("reload New: %v", err)
@@ -178,10 +179,9 @@ func TestANoticeNobodyHeardIsOwedUntilItIsPaid(t *testing.T) {
 
 	// And paying it once is paying it: a second open of the same conversation hears nothing.
 	again, err := New(Options{
-		DataDir:       store.dataDir,
-		FilesDirFor:   func(string) (string, error) { return filepath.Join(store.dataDir, "files"), nil },
-		PublicBaseURL: "http://127.0.0.1:8190",
-		Logger:        logx.NewWithWriter("test", os.Stderr),
+		DataDir:     store.dataDir,
+		FilesDirFor: func(string) (string, error) { return filepath.Join(store.dataDir, "files"), nil },
+		Logger:      logx.NewWithWriter("test", os.Stderr),
 	})
 	if err != nil {
 		t.Fatalf("second reload New: %v", err)
@@ -287,6 +287,10 @@ func TestCleanupRespectsLimits(t *testing.T) {
 		return &Result{Outputs: []ResultFile{{Buffer: []byte("EXTRA"), Ext: "mp4"}}}, nil
 	})
 	waitFor(t, "second completion", func() bool { return store.Get(extra.ID).Status == "completed" })
+	keptFile := store.OutputPath(testCanvas, keep.ID, 0)
+	if keptFile == "" {
+		t.Fatal("the first run's artifact has no path before pruning")
+	}
 	// Guarantee distinct completion timestamps so "oldest" is unambiguous.
 	time.Sleep(2 * time.Millisecond)
 
@@ -294,7 +298,7 @@ func TestCleanupRespectsLimits(t *testing.T) {
 	if removed != 1 || filesDeleted != 0 {
 		t.Fatalf("cleanup(0,1) = removed %d, files %d; want 1/0", removed, filesDeleted)
 	}
-	if _, err := os.Stat(*keep.File); err != nil {
+	if _, err := os.Stat(keptFile); err != nil {
 		t.Errorf("pruning a task deleted a file its canvas still owns: %v", err)
 	}
 	// Retention keeps the newest task, so the first one is the one that goes.
@@ -309,7 +313,7 @@ func TestCleanupRespectsLimits(t *testing.T) {
 	}
 }
 
-func TestContentPathRejectsEscapingFile(t *testing.T) {
+func TestOutputPathRejectsEscapingFile(t *testing.T) {
 	store := newStore(t)
 	created := store.Create(testCanvas, ObjectVideo, "video-test", nil, nil)
 
@@ -318,10 +322,10 @@ func TestContentPathRejectsEscapingFile(t *testing.T) {
 	if err := os.WriteFile(outside, []byte("secret"), 0o644); err != nil {
 		t.Fatalf("write: %v", err)
 	}
-	created.File = &outside
+	created.Outputs = []TaskOutput{{Index: 0, File: outside}}
 
 	if got := store.OutputPath(testCanvas, created.ID, 0); got != "" {
-		t.Errorf("ContentPath = %q, want empty for a path outside the output dir", got)
+		t.Errorf("OutputPath = %q, want empty for a path outside the output dir", got)
 	}
 }
 
@@ -330,8 +334,8 @@ func fileExists(path string) bool {
 	return err == nil && info.Mode().IsRegular()
 }
 
-// The queue used to assume video everywhere: object, fallback MIME type and the file
-// extension reconciliation looks for. An audio run has to persist the same way.
+// The queue used to assume video everywhere: object, fallback MIME type and the file name
+// an audio run keeps. An audio run has to persist the same way any other does.
 func TestAudioTaskStoresMp3AndReconciles(t *testing.T) {
 	store := newStore(t)
 	created := store.Create(testCanvas, ObjectAudio, "audio-test", nil, nil)
@@ -341,31 +345,73 @@ func TestAudioTaskStoresMp3AndReconciles(t *testing.T) {
 
 	waitFor(t, "audio completion", func() bool { return store.Get(created.ID).Status == "completed" })
 	done := store.Get(created.ID)
-	if done.MimeType == nil || *done.MimeType != "audio/mpeg" {
-		t.Errorf("mime = %v, want audio/mpeg", done.MimeType)
+	if len(done.Outputs) != 1 {
+		t.Fatalf("outputs = %v, want one artifact", done.Outputs)
 	}
-	if done.File == nil || filepath.Ext(*done.File) != ".mp3" {
-		t.Fatalf("file = %v, want a .mp3 path", done.File)
+	if done.Outputs[0].MimeType != "audio/mpeg" {
+		t.Errorf("mime = %q, want audio/mpeg", done.Outputs[0].MimeType)
+	}
+	if filepath.Ext(done.Outputs[0].File) != ".mp3" {
+		t.Errorf("file = %q, want a .mp3 path", done.Outputs[0].File)
 	}
 	if done.Object != ObjectAudio {
 		t.Errorf("object = %v, want audio", done.Object)
 	}
+}
 
-	// A record that never stored its path (older format) must be found by extension, in its canvas.
-	orphan := &Task{ID: "task_orphan", Canvas: testCanvas, Object: ObjectAudio, Status: "queued"}
+// Reconcile is the boot-time repair, and it answers one question: are the files the record
+// names present? A record left mid-flight whose artifacts are on disk is a finished run —
+// the server died between writing the files and persisting the answer. A record that names
+// a file which is gone is a failed one, and a record that names nothing is not a completion.
+func TestReconcileAnswersFromTheFilesItNames(t *testing.T) {
+	store := newStore(t)
 	dir, err := store.filesDirFor(testCanvas)
 	if err != nil {
 		t.Fatalf("filesDirFor: %v", err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "task_orphan.flac"), []byte("FLAC"), 0o644); err != nil {
-		t.Fatalf("write orphan: %v", err)
+
+	// A run interrupted before its completion was written, but whose file is there.
+	interrupted := &Task{ID: "task_interrupted", Canvas: testCanvas, Object: ObjectAudio, Status: "running"}
+	if err := os.WriteFile(filepath.Join(dir, "task_interrupted.mp3"), []byte("MP3"), 0o644); err != nil {
+		t.Fatalf("write: %v", err)
 	}
-	store.reconcileLocked(orphan)
-	if orphan.Status != "completed" {
-		t.Errorf("orphan status = %q, want completed", orphan.Status)
+	interrupted.Outputs = []TaskOutput{{Index: 0, File: filepath.Join(dir, "task_interrupted.mp3")}}
+	store.reconcileLocked(interrupted)
+	if interrupted.Status != "completed" {
+		t.Errorf("interrupted status = %q, want completed: its artifact is on disk", interrupted.Status)
 	}
-	if orphan.MimeType != nil {
-		t.Errorf("reconciled record invented a mime type: %v", *orphan.MimeType)
+
+	// A record that claims success but whose artifact was deleted says failure with the reason.
+	lost := &Task{ID: "task_lost", Canvas: testCanvas, Object: ObjectVideo, Status: "completed"}
+	lost.Outputs = []TaskOutput{{Index: 0, File: filepath.Join(dir, "task_lost.mp4")}}
+	store.reconcileLocked(lost)
+	if lost.Status != "failed" {
+		t.Errorf("lost status = %q, want failed", lost.Status)
+	}
+	if lost.Error == nil || !strings.Contains(*lost.Error, "output") {
+		t.Errorf("error = %v, want it to say an output is missing", lost.Error)
+	}
+
+	// A half-finished batch is not a completion either: 1 of 2 present.
+	partial := &Task{ID: "task_partial", Canvas: testCanvas, Object: ObjectImage, Status: "completed"}
+	if err := os.WriteFile(filepath.Join(dir, "task_partial.png"), []byte("ONE"), 0o644); err != nil {
+		t.Fatalf("write: %v", err)
+	}
+	partial.Outputs = []TaskOutput{
+		{Index: 0, File: filepath.Join(dir, "task_partial.png")},
+		{Index: 1, File: filepath.Join(dir, "task_partial-2.png")},
+	}
+	store.reconcileLocked(partial)
+	if partial.Status != "failed" {
+		t.Errorf("partial batch status = %q, want failed: a run that produced 1 of 2 is not the run it asked for", partial.Status)
+	}
+
+	// A record that names no artifacts says nothing was produced — whatever it claims. Every run
+	// this server executes writes a file, so an empty list is not a completion.
+	empty := &Task{ID: "task_empty", Canvas: testCanvas, Object: ObjectImage, Status: "completed"}
+	store.reconcileLocked(empty)
+	if empty.Status != "failed" {
+		t.Errorf("empty status = %q, want failed: no artifacts named", empty.Status)
 	}
 }
 
@@ -405,8 +451,7 @@ func (e *codedTestError) FailureCode() string { return e.code }
 func (e *codedTestError) FailureDetails() any { return e.details }
 func (e *codedTestError) StatusCode() int     { return 400 }
 
-// A batch image request stores every artifact, in order, and the first one keeps the legacy
-// single-file fields so an older client still finds it.
+// A batch image request stores every artifact it made, in order, each with its own path.
 func TestTaskStoresEveryOutput(t *testing.T) {
 	store := newStore(t)
 	created := store.Create(testCanvas, ObjectImage, "image-test", nil, nil)
@@ -420,7 +465,7 @@ func TestTaskStoresEveryOutput(t *testing.T) {
 	waitFor(t, "batch completion", func() bool { return store.Get(created.ID).Status == "completed" })
 	done := store.Get(created.ID)
 	if len(done.Outputs) != 2 {
-		t.Fatalf("outputs = %d, want 2", len(done.Outputs))
+		t.Fatalf("outputs = %v, want the two artifacts the run made", done.Outputs)
 	}
 	for index, want := range []string{"ONE", "TWO"} {
 		path := store.OutputPath(testCanvas, created.ID, index)
@@ -432,14 +477,11 @@ func TestTaskStoresEveryOutput(t *testing.T) {
 			t.Errorf("output %d = %q, err = %v", index, data, err)
 		}
 	}
-	if done.File == nil || *done.File != done.Outputs[0].File {
-		t.Errorf("legacy File does not mirror the first output")
+	if done.Outputs[0].File == done.Outputs[1].File {
+		t.Errorf("both outputs name the same file: %q", done.Outputs[0].File)
 	}
 	if store.OutputPath(testCanvas, created.ID, 5) != "" {
 		t.Error("an out-of-range index returned a path")
-	}
-	if len(done.Outputs) != 2 {
-		t.Errorf("outputs = %v", done.Outputs)
 	}
 }
 
@@ -580,10 +622,9 @@ func TestTheAskIsOnTheRecordAndAReplayedOneReportsNobody(t *testing.T) {
 		t.Fatalf("mkdir: %v", err)
 	}
 	options := Options{
-		DataDir:       dir,
-		FilesDirFor:   func(string) (string, error) { return files, nil },
-		PublicBaseURL: "http://127.0.0.1:8190",
-		Logger:        logx.NewWithWriter("test", os.Stderr),
+		DataDir:     dir,
+		FilesDirFor: func(string) (string, error) { return files, nil },
+		Logger:      logx.NewWithWriter("test", os.Stderr),
 	}
 
 	first, err := New(options)
@@ -678,10 +719,9 @@ func reopen(t *testing.T, store *Store) *Store {
 	dir := store.dataDir
 	files := filepath.Join(dir, "files")
 	reopened, err := New(Options{
-		DataDir:       dir,
-		FilesDirFor:   func(string) (string, error) { return files, nil },
-		PublicBaseURL: "http://127.0.0.1:8190",
-		Logger:        logx.NewWithWriter("test", os.Stderr),
+		DataDir:     dir,
+		FilesDirFor: func(string) (string, error) { return files, nil },
+		Logger:      logx.NewWithWriter("test", os.Stderr),
 	})
 	if err != nil {
 		t.Fatalf("reopen New: %v", err)
