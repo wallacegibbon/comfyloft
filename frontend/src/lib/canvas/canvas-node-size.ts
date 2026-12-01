@@ -1,15 +1,16 @@
 import { getNodeSpec } from "@/constant/canvas";
 import { IMAGE_MAX_RATIO } from "@/lib/media-size";
 import { planRunShape, runAskOf, type MediaShape, type RunAsk } from "@/lib/canvas/run-shape";
-import type { CanvasNodeData } from "@/types/canvas";
+import { CanvasNodeType, type CanvasNodeData } from "@/types/canvas";
 import type { AiConfig } from "@/stores/use-config-store";
 
 /**
  * The card's box.
  *
- * A card frames a picture, so its box is that picture's shape: drawn at the shape the next run is asked for, and
- * a result is only ever put *inside* it. Nothing here decides what that shape is — `run-shape.ts` answers that,
- * from the graph the run will submit — and nothing here is allowed to make a card a different shape than the
+ * A card frames a picture, so its box is that picture's shape. While the picture does not exist yet that shape is
+ * the one the next run is asked to draw; once it exists, it is the picture's own pixels (#364). Nothing here
+ * decides what either of those is — `run-shape.ts` answers the ask from the graph the run will submit, and the
+ * file the run wrote answers the rest — and nothing here is allowed to make a card a different shape than the
  * picture it holds.
  */
 
@@ -76,10 +77,10 @@ export const IMAGE_CARD_MAX_SIZE = { width: 640, height: 640 };
 /**
  * The box a card is drawn at for the run it is about to make.
  *
- * This is the whole reason a card's size does not change when its picture lands: the box is decided by the ask —
- * the node's own settings first, the canvas's otherwise, the same precedence `buildGenerationConfig` uses — and
- * the ask's shape is what the graph the run will submit says it is, not what this file would guess (#359). A card
- * of a kind with no shape (words, a sound, a group) keeps the box its type starts with.
+ * This is why an empty card is already the shape of the picture it will hold: the box is decided by the ask — the
+ * node's own settings first, the canvas's otherwise, the same precedence `buildGenerationConfig` uses — and the
+ * ask's shape is what the graph the run will submit says it is, not what this file would guess (#359). A card of
+ * a kind with no shape (words, a sound, a group) keeps the box its type starts with.
  */
 export function nodeSizeForRun(config: AiConfig, node: Pick<CanvasNodeData, "type" | "metadata">, ask?: RunAsk) {
     const spec = getNodeSpec(node.type);
@@ -91,8 +92,10 @@ export function nodeSizeForRun(config: AiConfig, node: Pick<CanvasNodeData, "typ
  * The box a card takes for the run it is about to start — and nothing when that run states no shape.
  *
  * This is the moment the ask is known, and the only moment it should be acted on: the card takes the shape before
- * the run, and the result goes inside it (#354). A card already drawn at that shape answers with `{}` and does not
- * move; one written by an older build settles once, at the press, instead of mid-run.
+ * the run so it frames the picture rather than banding it, and a run that keeps its word lands in that box
+ * (#354). A card already drawn at that shape answers with `{}` and does not move; one written by an older build
+ * settles once, at the press, instead of mid-run. A run that does not keep its word is settled afterwards, by
+ * `settleCardToPicture`, from the pixels it actually drew (#364).
  *
  * `ask` is the record of the run about to happen (`buildImageGenerationMetadata`'s output), because a run may be
  * asked something the node's stored settings do not say — an inpaint asked for the source's shape, an upscale
@@ -104,4 +107,37 @@ export function cardBoxForRun(config: AiConfig, node: Pick<CanvasNodeData, "type
     if (!shape) return {};
     const size = fitBox(shape, { width: node.width, height: node.height });
     return Math.abs(size.width - node.width) < 0.5 && Math.abs(size.height - node.height) < 0.5 ? {} : size;
+}
+
+/**
+ * A card that holds a picture, at the rect of that picture.
+ *
+ * This is the identity in the ordinary case, and that is the whole design: the card was drawn at the shape the
+ * run was told to draw, a graph that keeps its word draws that shape, and nothing moves. It exists for the other
+ * case. A graph can answer with a shape other than the one its contract claimed — an edit graph follows the
+ * picture it was handed while what was published about it named a square, a model rounds its canvas to its own
+ * grid, an author's node ignores the size it was sent. The card was then framed for a picture that is not
+ * coming, and the difference between the two boxes is drawn on the canvas as a band beside the picture.
+ *
+ * The pixels are the one statement about the shape that cannot be wrong, so the box is settled to them (#364).
+ * This is why the band cannot be fixed by describing graphs more carefully: correctness about a graph is a claim,
+ * and the picture is a fact.
+ *
+ * The ratio comes from the picture and the pair is fitted inside the box the card already has, so a picture never
+ * makes a card bigger than the one it was given — except where the floor grows it, which is the same floor a drag
+ * and `resize_node` refuse to go under, and a card settled under it could not be held. The corner stays where it
+ * is, as every other writer of a box leaves it (#270).
+ *
+ * A film's card is left to its ask. A film's shape is never unstated (`videoPixelsForAsk` answers from the tier
+ * alone), and the graphs that draw one take width and height from the request, so the ask and the answer cannot
+ * come apart the way a picture's can.
+ */
+export function settleCardToPicture(node: CanvasNodeData): CanvasNodeData {
+    if (node.type !== CanvasNodeType.Image) return node;
+    const width = node.metadata?.naturalWidth;
+    const height = node.metadata?.naturalHeight;
+    if (!width || !height) return node;
+    const box = fitBox({ width, height }, { width: node.width, height: node.height });
+    if (Math.abs(box.width - node.width) < 0.5 && Math.abs(box.height - node.height) < 0.5) return node;
+    return { ...node, width: box.width, height: box.height };
 }

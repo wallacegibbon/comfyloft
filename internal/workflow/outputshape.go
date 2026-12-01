@@ -19,12 +19,15 @@ import (
 // Three owners, and only three appear in the shipped graphs:
 //
 //   - "ask" — the request states it: a `size.width`/`size.height` binding, the canvas an
-//     `outputSize` rewrites, or a pair of the request's own parameters writing a node's width and height.
-//     `pixels` is then what the graph draws when the request states nothing — with one exception, noted
-//     where the canvas pair is answered.
+//     `outputSize` takes from the request's `size`, or a pair of the request's own parameters writing a
+//     node's width and height. `pixels` is then what the graph draws when the request states nothing —
+//     with one exception, noted where the canvas pair is answered.
 //   - "squareOf" — one numeric knob sizes the latent on its own (the `resolution` of a text-encoder node
-//     whose output *is* the latent), so the picture is square, of that number.
-//   - "source" — the picture handed to it decides: an upscaler, an interpolation, an inpaint.
+//     whose output *is* the latent), so the picture is square, of that number. Only while that node is
+//     given no picture to work from: fed one, the same node copies its shape and uses the number only to
+//     decide how big it is, which is the answer "source" names.
+//   - "source" — the picture handed to it decides: an upscaler, an interpolation, an inpaint, or a
+//     reference-conditioned edit.
 //
 // A graph this cannot read reports nothing, which is the three-state reading every other contract field
 // uses: a client is told what is known and guesses nothing about the rest. `outputshape_test.go` walks the
@@ -163,8 +166,14 @@ func (e *Entry) OutputShape() *OutputShape {
 }
 
 // sizingNodeID is the node the request's own numbers are written into: the target of a `size.width` or
-// `size.height` binding, or the canvas an `outputSize` rewrites. "" means the request cannot size this
-// graph at all.
+// `size.height` binding, or the canvas an `outputSize` takes from the request's `size`. "" means the
+// request cannot size this graph at all.
+//
+// An `outputSize` without `fromSize` is not that. Its canvas arrives through the request's optional
+// `editCanvasSize` — which is exactly when `inputs.go` publishes that key — so a run that states no canvas
+// never reaches that node: the numbers baked into it describe a path this graph is not on, and calling the
+// ask the owner of the shape would have a card drawn around them. The edit graph of the Qwen family is
+// that graph, and its answer comes from the picture in hand instead (#364).
 func (e *Entry) sizingNodeID() string {
 	for _, key := range e.RawBindings.Keys {
 		binding, ok := e.Binding(key)
@@ -177,7 +186,7 @@ func (e *Entry) sizingNodeID() string {
 			}
 		}
 	}
-	if e.OutputSize != nil && e.OutputSize.Node != "" {
+	if e.OutputSize != nil && e.OutputSize.FromSize && e.OutputSize.Node != "" {
 		return e.OutputSize.Node
 	}
 	return ""
@@ -293,19 +302,56 @@ func walkGraphShape(entry *Entry) shapeFound {
 
 // resolveStop confirms a table hit against the node standing in front of it.
 //
-// The Qwen text encoder is the one shipped class whose answer depends on its own inputs: while its
-// `resolution` holds a number it draws that square latent itself, and with it left at 0 — which is what
-// the outpaint graph sets — it encodes the reference picture it was handed, so the shape came in through
-// that picture. Returning false there is what lets the walk keep going instead of claiming a 0×0 square.
+// The Qwen text encoder is the one shipped class whose answer depends on its own inputs. With its
+// `resolution` left at 0 — which is what the outpaint graph sets — it encodes the reference picture it was
+// handed, so the shape came in through that picture; returning false is what lets the walk keep going
+// instead of claiming a 0×0 square.
+//
+// It answers the same way while `resolution` holds a number, and for the same reason: the latent it outputs
+// is built from the first picture it is fed, scaled so that its long edge is about that number. The knob
+// says how big, the picture says what shape — which is what the shipped registry says of the knob itself
+// ("Reference images are scaled to roughly this edge; the output follows the first reference image"), and
+// what a run shows: a 1280x720 reference at resolution 1024 returns 1376x768. Claiming the square instead
+// draws a square card around a landscape answer, and the difference is a band across the card (#364). A
+// graph that reaches this encoder with no picture in hand — the text-to-image variant — really does draw
+// its own square, and keeps that answer.
 func resolveStop(entry *Entry, id string, node Node) (shapeStop, bool) {
 	stop, known := shapeStops[node.ClassType()]
 	if !known {
 		return shapeStop{}, false
 	}
-	if stop.SquareOf != "" && entry.squareSide(id, node, stop.SquareOf) <= 0 {
-		return shapeStop{}, false
+	if stop.SquareOf != "" {
+		if entry.squareSide(id, node, stop.SquareOf) <= 0 {
+			return shapeStop{}, false
+		}
+		if entry.picturesReached(id) {
+			return shapeStop{FromSource: true}, true
+		}
 	}
 	return stop, true
+}
+
+// picturesReached reports whether a run of this entry hands the node a picture: a binding taking one and
+// writing it into that node, alone or as a list of references — the same test `applyOneBinding` uses to
+// decide a binding is an image one, so this question and the one that wires the graph cannot disagree.
+//
+// The graph on disk does not show it. The loader nodes are injected at run time (`applyArrayBinding`), so
+// the walk cannot step to a `LoadImage` that is not there yet, and the bindings are the only place "this
+// graph is run with a picture in hand" is written.
+func (e *Entry) picturesReached(nodeID string) bool {
+	if nodeID == "" {
+		return false
+	}
+	for _, key := range e.RawBindings.Keys {
+		binding, ok := e.Binding(key)
+		if !ok || binding.String(keyNode) != nodeID {
+			continue
+		}
+		if binding.String(keyFrom) == "image" || binding.Has(keyImageIndex) {
+			return true
+		}
+	}
+	return false
 }
 
 // followShapeInput takes one step back along the input this class carries its picture through.

@@ -12016,6 +12016,15 @@ the picture is drawn inside it, with the info bar stating the file's own pixels.
 shown instead of absorbed: a card that resizes to whatever came back hides the fact that the ask was not
 followed, and leaves the next run being asked for a shape nothing on screen matches.
 
+**Amended by #364** That last sentence is the half that did not survive. The disagreement shown there is the
+graph's, not the user's, and 48px of empty card beside a picture reads as a broken drawing tool rather than a
+statement about a workflow — while "the next run is asked for a shape nothing on screen matches" stopped being true
+the moment #359 made the graph, not the card, the one asked. So the rule is now two moments instead of one: the box
+is the shape of the **ask** while the picture does not exist (this entry, unchanged — it is what makes a card the
+same size empty and full), and the shape of the **picture** once it does (`settleCardToPicture`, #364). Everything
+else here stands: the box is decided before the run, the floor is honoured, a clip does not restyle a film card,
+and no settings write moves a card that holds a picture.
+
 **Rejected** Settling only at the press, leaving the placeholder at the type table's size — the empty card is
 still the wrong shape while it is empty, which is what was reported. Migrating a document when it is opened — an
 empty card's box is derived from its settings, so rewriting every empty card on open would overwrite a box the
@@ -12271,6 +12280,14 @@ reader of that answer.
   the latent); **`source`** — the picture handed in decides (an upscaler, an interpolator, an inpaint).
   `pixels` is what the graph draws when the request states nothing. A graph this cannot read claims nothing, which
   is the three-state reading every other contract field uses (#348).
+
+  **Amended by #364** Two of those three answers were wrong about graphs that ship, and the mode-by-mode table in
+  this entry's own test is what found it. An `outputSize` that does not take the request's `size` is not the ask
+  owning the shape — its canvas arrives through `editCanvasSize`, and a run that states none never reaches the node
+  those numbers sit in. And a text encoder given a picture builds its latent *from that picture*: the knob says how
+  big, not what shape, so `squareOf` is only the answer while that node is reached with nothing in hand. The
+  family's own (edit) file, its `edit` variant and the angle re-render answer `source` now; the t2i variant keeps
+  `ask`, and outpaint, which sets `resolution: 0`, keeps the answer this entry derived for it.
 - The client asks it once. `planRunShape` (`frontend/src/lib/canvas/run-shape.ts`) answers for the card and the
   request together — `{shape, size, problem?}` — and both writers of a box (`nodeSizeForRun`, `cardBoxForRun`) and
   both request builders (`requestSize` in `services/api/image.ts`, the size in `services/api/video.ts`) call it.
@@ -12644,3 +12661,108 @@ same writer), `internal/agent/{sessions,events}.go` (`ReloadModels`, the deferre
 no longer kept in memory at all), `internal/server/routes_agent.go` (no interception),
 `frontend/src/services/api/agent-models.ts`, `frontend/src/lib/agent-models.ts`,
 `frontend/src/components/settings/agent-models-section.tsx`.
+
+## 364. A card is the shape of the picture it holds, at both ends
+
+**Decision** Two facts, each stated once.
+
+- **A graph handed a picture is sized by that picture.** `internal/workflow/outputshape.go` answers
+  `TextEncodeQwenImage21` with `source` when the run reaches it through an image binding, and keeps its
+  `squareOf` answer for a graph that reaches it with nothing in hand — the same node, asked as the graph runs it.
+  And an `outputSize` that does not take the request's `size` no longer makes the request the owner of the shape
+  (`sizingNodeID` requires `fromSize`): that canvas arrives only through the optional `editCanvasSize`, which is
+  exactly when `inputs.go` offers that key, so an unstated run never reaches the node its numbers sit in.
+- **A card's box is its picture's shape.** While the picture does not exist that shape is the one the run is asked
+  to draw (#354, #359); once it exists it is the picture's own pixels — `settleCardToPicture`
+  (`canvas-node-size.ts`), called when a picture lands (`applyGeneratedImage`) and when a document is opened
+  (`settleCardsToPictures`, in the restore path). Unconditional, with no threshold: a card that already frames its
+  picture answers with itself, so the ordinary case is the identity and nothing moves. A press that hands the run a
+  picture passes that picture's shape into `planRunShape` — `source` is unanswerable without the picture in hand,
+  and a card framed for anything else is framed for a picture that is not coming.
+- **Films are not settled.** A film's shape is always stated by its ask (`videoPixelsForAsk` answers from the
+  quality tier alone) and its graphs take width and height from the request, so the ask and the answer cannot come
+  apart the way a picture's can. #354's film case stands untouched.
+
+**Why** 「之前不是我们专门做过让节点的尺寸跟图片的尺寸保持一致吗？…现在如果是一样的比例，它不可能上下会有空的呀」 —
+right, and it cannot, when both halves are true. `canvases/456f354d9275/canvas.json` says which half was not:
+two cards recorded `220×220` and `219.99999999999997×219.99999999999997` over pictures whose
+`naturalWidth/naturalHeight` are **1376×768** — 48.6px of canvas above and below each picture — while a third card
+in the same canvas, `340×191.25` over 1280×720, has no band at all. `fitBox({1024,1024}, {340,191.25})` is
+`219.99999999999997×220`, to the last digit: those two squares are the shape of a different picture.
+
+Both banded cards are Qwen *edit* runs, and the published answer was wrong about that graph in two places at once.
+
+- The entry declares `outputSize: {node "13", latentNode "10", latentSource "14"}` **without** `fromSize`, and
+  `sizingNodeID` treated any `outputSize` as proof that the request owns the shape. Node 13 (`EmptyImage`
+  1024×1024 → `VAEEncode` node 14) is wired into the sampler only when a canvas is stated through
+  `editCanvasSize`; `task_74ddc668-15d1-4486-9e69-d35904a04b76` and its two siblings in that canvas were asked
+  `{mode: "edit"}` and nothing else — no size, no `resolution`, no `editCanvasSize`, because the edit contract
+  accepts `editCanvasSize` rather than `size` and the panel offers no size in that mode — so `applyOutputSize` left
+  node 13 alone, exactly as it says it does.
+- The latent that run sampled was node 5's output 2 — `TextEncodeQwenImage21`, which the references are bound into
+  (`refs` → node 5, `image`). With `resolution` holding 1024 the walk reported `squareOf resolution 1024x1024`,
+  while that node with a picture in hand builds its latent *from that picture*, scaled so the long edge is about
+  the number: `task_335ebf6a-…png` is **1280×720** (a t2i run in the same canvas, asked `1280x720`, and the one
+  card there that does not band) and the three edit runs of it wrote **1376×768**. The knob says how big, the
+  picture says what shape — which is what the shipped registry's own text for that parameter states ("Reference
+  images are scaled to roughly this edge; the output follows the first reference image"). #306 had already measured
+  this node in the outpaint graph, where `resolution` is 0, and #359 wrote that reading into `resolveStop` ("it
+  encodes the reference picture it was handed") — but only for the zero. Here the same node carries a number, and
+  the number does the same thing to a bigger picture.
+
+**Why both halves, and not one of them** The contract fix alone is correct about graphs and useless about this
+canvas: those runs are over, nothing re-runs a finished run, so the two cards would keep their squares forever —
+and the next graph the walk reads wrongly would band the same way a week later. Settling alone would leave a false
+fact where the client is told to look for the true one (#359's entire point): a card framed for a square for the
+whole duration of a run, and a next run asked for a shape nothing drew. So the graph is described as it is, *and*
+the pixels get the last word — a claim about a graph can be wrong and a picture cannot, which is the difference
+between the two halves and why one cannot stand in for the other.
+
+**Rejected** A threshold ("settle only when the band is more than 1% of the box"): a magic number, and two rules —
+trust the graph, except when it lies — where one identity does the work, since the settle is a no-op whenever the
+graph kept its word. Settling a film card too: there is no second answer for it to be settled to, and #354's
+"the clip does not restyle the card" is a case that still holds. And #354's own answer to this exact situation —
+keep the asked shape, draw the picture inside it, let the disagreement show — is refused here because the
+disagreement it shows is the graph's, not the user's: the info bar already states the file's pixels, and what the
+user reads at 48px of empty card is a drawing tool that left its picture inside a frame, not a statement about
+`TextEncodeQwenImage21`.
+
+**Cost** A card now changes size at the moment its run contradicts its own description — that is what #354 refused,
+and it is the case it was refusing; what #354 still protects is every card whose graph keeps its word, which the
+settle leaves exactly where it was. A settled card can grow: the reported `220×220` becomes `286.67×160`, because
+fitting 1376×768 inside a 220×220 box is a card 122.8 tall and `NODE_MIN_SIZE` (#270) grows the pair rather than
+letting a card below the floor stand, since no drag and no `resize_node` would take it back. An edit run that *does*
+state `editCanvasSize` (the popover's canvas-ratio pills, whose off position is labelled 跟随第一张图 for exactly
+this reason) gets a card framed at the picture its graph would have followed and is settled to the canvas it drew —
+the published answer names the owner of a graph, which is the half that is stable, and the picture is the half that
+is never wrong. `image-qwen21-angle`'s change is derived, not observed: its graph is identical at every
+shape-relevant joint (encoder at node 5, `latent_image` ← `["5", 2]`, `refs` → node 5, no `outputSize`), and all
+three of its runs in `data/tasks.json` failed, so there is no answer to measure; #359 called it a square on the
+strength of that same derivation. If it does draw its own square, the settle makes that harmless rather than visible
+— which is what that half is for. Reading a canvas now runs the settle pass over its cards; every card that already
+frames its picture answers with the same object, so a document is not rewritten.
+
+**Tested** `internal/workflow/outputshape_test.go`: the hand-written graphs gained the pair the bug turned on —
+the same knob-sized graph, once with no image binding (`squareOf squareness 768x768`) and once with one, as a list
+and as a single indexed reference (both `source`, and no pixels claimed) — and the shipped registry now answers
+`source` for the family's own file, its `edit` variant and the angle graph, where it answered `squareOf resolution
+1024x1024` and `ask 1024x1024`; `t2i` stays `ask 1024x1024`, inpaint `source`, outpaint `ask`.
+`frontend/tests/node-card-size.test.ts` (33): the reported card — 220×220 over 1376×768 settled to the picture's
+ratio with both bands exactly zero, corner unchanged, floor honoured, and answering again returns the same object —
+the read path settling one picture card and returning every other card in the document unchanged, a card in an
+`edit` mode framed at the picture its graph copies and then *not* moved by that picture arriving, and a graph whose
+contract stated settling to the answer with zero bands. The #354 and #359 cases stand as they were: a
+picture that lands in the box made for it leaves box and position identical, a film card is not restyled by its
+clip, and the two readers of a shape still agree for every size either can state. The reported document was then
+read through the read path itself: the two edit cards go `220×220 → 286.67×160` with their band going
+`48.6px → 0`, the t2i card is untouched, and a second pass changes nothing. `make check` (Go, vet, deadcode),
+`npm test` (709), `npm run check` (i18n, exports, decisions, comment names, prettier, tsc). Not watched in a
+browser: the numbers were read out of the document and the code that draws it, not off a screen.
+
+**Where** `internal/workflow/outputshape.go` (`sizingNodeID`, `resolveStop`, `Entry.picturesReached`),
+`frontend/src/lib/canvas/canvas-node-size.ts` (`settleCardToPicture`; the file's own statement of what a box is),
+`frontend/src/lib/canvas/canvas-node-factory.ts` (`applyGeneratedImage`),
+`frontend/src/lib/canvas/canvas-generation-helpers.ts` (`settleCardsToPictures`),
+`frontend/src/pages/canvas/project.tsx` (the restore path),
+`frontend/src/pages/canvas/hooks/use-generation-runs.ts` (the first reference's shape at the press),
+`docs/protocol.md` (what `squareOf` means now). Amends #354 and #359.

@@ -8,7 +8,7 @@ import { requestEdit, requestGeneration } from "@/services/api/image";
 import { waitForRun, type Run, type RunProgress, type RunRequest } from "@/services/api/runs";
 import type { GenerateStart } from "@/lib/canvas/agent-generate";
 import { generatedAudio, generatedImage } from "@/lib/canvas/generated-media";
-import { cardBoxForRun } from "@/lib/canvas/canvas-node-size";
+import { cardBoxForRun, nodeShape } from "@/lib/canvas/canvas-node-size";
 import { NO_MAKER } from "@/lib/canvas/node-generation-facts";
 import { resolveModelRequestConfig, useConfigStore, useEffectiveConfig } from "@/stores/use-config-store";
 import { imageToDataUrl, type UploadedImage } from "@/services/image-storage";
@@ -183,6 +183,14 @@ export function useGenerationRuns(deps: GenerationRunDeps) {
             let referenceImages = [...new Map(generationContext.referenceImages.map((image) => [image.id, image])).values()];
             if (generationConfig.imageMode === "inpaint") referenceImages = await withBoundMasks(referenceImages, nodesRef.current);
             const generationMetadata = buildImageGenerationMetadata(generationConfig, referenceImages);
+            // A run that is handed a picture may be sized by it, and which of the two owns the shape is the
+            // graph's answer, not this file's guess (#359). Answering it needs the picture in hand to be offered
+            // at all, so it is looked up by the id of the reference the run puts first — never by this card's box,
+            // which a drag may have taken out of step with the picture inside it (#264). The id is the node id,
+            // with a `canvas:` prefix from the resource resolver to strip, exactly as `withBoundMasks` strips it.
+            const sourceId = referenceImages.length ? referenceImages[0].id.replace(/^canvas:/, "") : "";
+            const sourceCard = sourceId ? nodesRef.current.find((candidate) => candidate.id === sourceId) : undefined;
+            const sourceShape = sourceCard ? nodeShape(sourceCard) : undefined;
             const title = prompt.slice(0, 32) || "Generated Image";
             const metadata = {
                 prompt,
@@ -204,7 +212,7 @@ export function useGenerationRuns(deps: GenerationRunDeps) {
                               // the press as after the picture lands (#354). The ask is the run's own record, because
                               // a graph that takes a picture (an inpaint) is sized by that picture and not by the
                               // `size` this node may still be holding from the model that made it (#359).
-                              ...cardBoxForRun(generationConfig, node, generationMetadata),
+                              ...cardBoxForRun(generationConfig, node, generationMetadata, sourceShape),
                               // A node regenerated in place keeps its name when the box has no words to
                               // name it by: the request was the connected text, and "【Text 1】…" is not a
                               // title.

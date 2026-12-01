@@ -1,7 +1,8 @@
 import { describe, expect, test } from "vitest";
 
 import { getNodeSpec } from "../src/constant/canvas";
-import { cardBoxForRun, fitBox, IMAGE_CARD_MAX_SIZE, NODE_MIN_SIZE, nodeShape, nodeSizeForRun } from "../src/lib/canvas/canvas-node-size";
+import { cardBoxForRun, fitBox, IMAGE_CARD_MAX_SIZE, NODE_MIN_SIZE, nodeShape, nodeSizeForRun, settleCardToPicture } from "../src/lib/canvas/canvas-node-size";
+import { settleCardsToPictures } from "../src/lib/canvas/canvas-generation-helpers";
 import { applyGeneratedImage, applyNodeConfigPatch, createCanvasNode } from "../src/lib/canvas/canvas-node-factory";
 import { applyGeneratedVideo } from "../src/lib/canvas/canvas-generated-video";
 import { planRunShape, type MediaShape } from "../src/lib/canvas/run-shape";
@@ -9,13 +10,17 @@ import { CanvasNodeType, type CanvasNodeData } from "../src/types/canvas";
 import type { AiConfig, ChannelModel } from "../src/stores/use-config-store";
 
 /**
- * A card's box is the shape the run will draw, never the shape of the answer that lands in it.
+ * A card's box is its picture's shape: the shape the run will draw while the picture does not exist, the shape of
+ * the picture that landed once it does.
  *
- * Two bugs are the counter to here. First, a card was resized when its picture landed, so the card the user was
+ * Three bugs are the counter to here. First, a card was resized when its picture landed, so the card the user was
  * looking at changed size the moment it had something in it (#354). Second — the one #359 is about — the shape
  * itself was computed twice: once for the card and once for the request, with different rules, so a card could be
- * drawn square next to a run that was asked for 16:9. These tests hold both halves: the box comes from the graph
- * the run will submit, through `planRunShape`, and filling a card changes only what is inside it.
+ * drawn square next to a run that was asked for 16:9. Third, a graph's published shape could be wrong about the
+ * graph, and the card built from it showed a band of canvas beside the picture the run actually drew (#364). These
+ * tests hold all three: the box comes from the graph the run will submit, through `planRunShape`; a graph that
+ * keeps its word leaves the card the size it was before the press; and one that does not is settled to the
+ * picture, which is the only statement about the shape that cannot be wrong.
  */
 
 const IMAGE_SPEC = getNodeSpec(CanvasNodeType.Image);
@@ -268,7 +273,7 @@ describe("a card created for a run carries that box", () => {
     });
 });
 
-describe("filling a card does not move it", () => {
+describe("a card holds a picture at the picture's shape", () => {
     test("a picture lands in the box that was made for it, and the card keeps its size", () => {
         const config = configFor([graphSizesByAsk], "1024x1024");
         const card = createCanvasNode(config, CanvasNodeType.Image, { x: 500, y: 400 }, { model: "image-zit" });
@@ -279,11 +284,39 @@ describe("filling a card does not move it", () => {
         expect(filled.metadata?.naturalHeight).toBe(1024);
     });
 
-    test("a run that answers with a different shape is drawn inside the card, not by resizing it", () => {
+    test("a run that answers with a shape its contract claimed for nothing settles the card to the picture (#364)", () => {
         const config = configFor([graphSizesByAsk], "1024x1024");
         const card = createCanvasNode(config, CanvasNodeType.Image, { x: 500, y: 400 }, { model: "image-zit" });
         const filled = applyGeneratedImage(card, picture(1920, 1080));
-        expect({ width: filled.width, height: filled.height }).toEqual({ width: card.width, height: card.height });
+        // Not a square with a band across it: the card takes the shape of the 16:9 answer, and nothing is left
+        // between the picture and the box drawn around it.
+        expect(filled.width / filled.height).toBeCloseTo(1920 / 1080, 6);
+        expect(bandsOf({ width: filled.width, height: filled.height }, { width: 1920, height: 1080 })).toEqual({ left: expect.closeTo(0, 6), top: expect.closeTo(0, 6) });
+        // The corner is where the card was, and the floor the drag refuses still holds.
+        expect(filled.position).toEqual(card.position);
+        expect(filled.width).toBeGreaterThanOrEqual(NODE_MIN_SIZE.width);
+        expect(filled.height).toBeGreaterThanOrEqual(NODE_MIN_SIZE.height);
+    });
+
+    test("the reported card: a 220×220 edit card over a 1376×768 picture is settled, and answering again changes nothing", () => {
+        // `canvases/456f354d9275` on disk: a Qwen edit card recorded 220×220 — the square its graph was
+        // described as drawing — over a 1376×768 answer, and every read of that canvas drew 48.6px of empty
+        // canvas above and below the picture.
+        const card = emptyCard(CanvasNodeType.Image, { width: 220, height: 220 }, { content: "http://example/x.png", naturalWidth: 1376, naturalHeight: 768 });
+        const settled = settleCardToPicture(card);
+        expect(settled.width / settled.height).toBeCloseTo(1376 / 768, 6);
+        expect(bandsOf({ width: settled.width, height: settled.height }, { width: 1376, height: 768 })).toEqual({ left: expect.closeTo(0, 6), top: expect.closeTo(0, 6) });
+        expect({ x: settled.position.x, y: settled.position.y }).toEqual({ x: card.position.x, y: card.position.y });
+        // A card that already frames its picture answers with itself, so a healed canvas is not rewritten on open.
+        expect(settleCardToPicture(settled)).toBe(settled);
+        // On read: the picture card is settled and nothing else in the document is touched. A film's card is
+        // left alone — a film's shape is always stated by its ask, so there is no second answer to settle to.
+        const words = emptyCard(CanvasNodeType.Text);
+        const film = emptyCard(CanvasNodeType.Video, { width: 320, height: 180 }, { content: "http://example/x.mp4", naturalWidth: 1920, naturalHeight: 1080 });
+        const opened = settleCardsToPictures([words, card, film]);
+        expect(opened[0]).toBe(words);
+        expect(opened[2]).toBe(film);
+        expect(opened[1]).not.toBe(card);
     });
 
     test("the same for a film: the clip does not restyle the card", () => {
@@ -337,6 +370,20 @@ describe("a step is handed a picture, not a size", () => {
         const parent = emptyCard(CanvasNodeType.Image, { width: 700, height: 300 }, { content: "http://example/x.png", naturalWidth: 1024, naturalHeight: 1024, model: "image-upscale" });
         const box = settledBox(cardBoxForRun(config, parent, { model: "image-upscale" }, nodeShape(parent)));
         expect(box.width).toBeCloseTo(box.height, 4);
+    });
+
+    test("a card in an edit mode is framed for the picture its graph copies, not for the size in its settings", () => {
+        // The reported card. The edit graph reads no `size` — its encoder builds the latent it samples from the
+        // first reference, scaled to `resolution` — so the 1024x1024 its settings still hold describes a shape
+        // that run will never draw, and a card framed for it bands.
+        const config = configFor([{ ...graphSizesByAsk, contracts: { edit: { output: { sizedBy: "source" } } } }], "1024x1024");
+        const card = emptyCard(CanvasNodeType.Image, { width: 220, height: 220 }, { model: "image-zit", imageMode: "edit", size: "1024x1024" });
+        const box = settledBox(cardBoxForRun(config, card, { model: "image-zit", imageMode: "edit", size: "1024x1024" }, { width: 1376, height: 768 }));
+        expect(box.width / box.height).toBeCloseTo(1376 / 768, 6);
+        expect(bandsOf(box, { width: 1376, height: 768 })).toEqual({ left: expect.closeTo(0, 6), top: expect.closeTo(0, 6) });
+        // And the graph keeps that word, so the card it framed is the card the answer lands in: nothing moves.
+        const filled = applyGeneratedImage({ ...card, ...box }, picture(1376, 768));
+        expect({ width: filled.width, height: filled.height }).toEqual({ width: box.width, height: box.height });
     });
 
     test("a run asked for the shape the card already has answers with nothing to change", () => {

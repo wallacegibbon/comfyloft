@@ -53,6 +53,33 @@ func TestOutputShapeReadsWhoSizesAGraph(t *testing.T) {
 		t.Fatalf("a graph sizing its own latent from one knob answered %+v, want squareOf squareness at 768x768", got)
 	}
 
+	// The same graph with a picture run into it. That encoder's latent is built from the first image it is
+	// given, scaled so its long edge is about `resolution`: the knob says how big, the picture says what
+	// shape. A run reaches it with a picture only through a binding (the loader nodes are injected at run
+	// time), so the binding is the whole of the difference — and the answer changes with it.
+	fed := &Entry{
+		Workflow: sizedByKnob,
+		RawBindings: orderedOf(map[string]any{
+			"resolution": map[string]any{"node": "1", "input": "resolution", "from": "params.squareness", "default": 768},
+			"refs":       map[string]any{"node": "1", "input": "images", "from": "image", "array": true},
+		}),
+	}
+	if got := fed.OutputShape(); got == nil || got.SizedBy != sizedBySource || got.Pixels != "" {
+		t.Fatalf("a knob-sized graph fed a picture answered %+v, want the picture it was handed and no claimed pixels", got)
+	}
+
+	// The same with the picture arriving as one named reference rather than a list: an angle re-render.
+	onePicture := &Entry{
+		Workflow: sizedByKnob,
+		RawBindings: orderedOf(map[string]any{
+			"resolution": map[string]any{"node": "1", "input": "resolution", "from": "params.squareness", "default": 768},
+			"source":     map[string]any{"node": "1", "input": "image2", "from": "image", "imageIndex": 0},
+		}),
+	}
+	if got := onePicture.OutputShape(); got == nil || got.SizedBy != sizedBySource {
+		t.Fatalf("a knob-sized graph handed one picture answered %+v, want the picture it was handed", got)
+	}
+
 	fromSource := Graph{
 		"1": map[string]any{"class_type": "LoadImage", "inputs": map[string]any{"image": "in.png"}},
 		"2": map[string]any{"class_type": "ImageUpscaleWithModel", "inputs": map[string]any{"image": []any{"1", 0}}},
@@ -120,17 +147,17 @@ var shippedShapeAnswers = map[string]string{
 	"video-h3-character-swap":   "ask 1344x768",
 	// The family's own file is the edit graph, and a run resolves a mode before it runs, so the family
 	// answer is what its wiring gives when nothing is asked. Its modes answer for themselves: t2i takes a
-	// canvas from the request, edit takes one through `editCanvasSize`, inpaint keeps the shape of the
-	// picture it was handed, and outpaint is asked for a canvas of its own — stated through its own
-	// parameters, so it is the ask, with no shape claimed for the run that states none.
-	"image-qwen21":             "squareOf resolution 1024x1024",
-	"image-qwen21 as edit":     "ask 1024x1024",
+	// canvas from the request, inpaint keeps the shape of the picture it was handed, and outpaint is asked
+	// for a canvas of its own — stated through its own parameters, so it is the ask, with no shape claimed
+	// for the run that states none. Edit, and the angle re-render built on the same encoder, copy the first
+	// reference image: its encoder builds the latent it samples from that picture scaled to `resolution`,
+	// so the knob says how big and the picture says what shape (#364).
+	"image-qwen21":             "source",
+	"image-qwen21 as edit":     "source",
 	"image-qwen21 as t2i":      "ask 1024x1024",
 	"image-qwen21 as inpaint":  "source",
 	"image-qwen21 as outpaint": "ask",
-	// A re-render from a new angle draws its own square at the encoder's resolution: the picture it is
-	// given decides what is drawn, not how big it is.
-	"image-qwen21-angle": "squareOf resolution 1024x1024",
+	"image-qwen21-angle":       "source",
 	// Steps: the picture handed in decides.
 	"image-esrgan-upscale": "source",
 	"video-rife":           "source",

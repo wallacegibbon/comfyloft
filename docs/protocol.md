@@ -220,10 +220,12 @@ than off its parent: a mode is a different graph, so the list a request names is
 
 Every image and video workflow also publishes `output`: what decides the shape of what that graph draws, derived
 by walking the graph itself rather than declared anywhere. `sizedBy` is `"ask"` (the request states it — a size
-binding, an output canvas, or a pair of parameters writing a node's width and height), `"squareOf"` (one knob
-sizes the latent on its own; `key` names it) or `"source"` (the picture handed in decides); `pixels` is what the
-graph draws when the request states nothing. A workflow whose graph cannot be read publishes no `output` at all,
-which is a third state and not a failure — a client that gets nothing invents no shape (decisions #359).
+binding, an output canvas taken from the request's `size`, or a pair of parameters writing a node's width and
+height), `"squareOf"` (one knob sizes the latent on its own; `key` names it — only while that node is given no
+picture to work from, since fed one it copies that picture's shape and the knob only says how big) or `"source"`
+(the picture handed in decides); `pixels` is what the graph draws when the request states nothing. A workflow
+whose graph cannot be read publishes no `output` at all, which is a third state and not a failure — a client that
+gets nothing invents no shape (decisions #359, #364).
 
 Rules worth knowing:
 

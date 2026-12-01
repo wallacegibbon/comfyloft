@@ -1,5 +1,5 @@
 import { getNodeSpec } from "@/constant/canvas";
-import { nodeSizeForRun } from "@/lib/canvas/canvas-node-size";
+import { nodeSizeForRun, settleCardToPicture } from "@/lib/canvas/canvas-node-size";
 import { isInheritableNodeField, recallNodeSettings, rememberNodeSettings } from "@/lib/canvas/node-settings-memory";
 import { activeFileUrl } from "@/services/canvas-files";
 import { modelForWorkflow, modelIsStep, acceptedInputs, acceptsInput, type AiConfig } from "@/stores/use-config-store";
@@ -14,9 +14,10 @@ import type { CanvasNodeData, CanvasNodeMetadata, CanvasNodeTypeId, Position } f
  *
  * A card that will hold a run's picture is drawn at the shape that run will draw — its own `size` setting if it
  * states one, else the canvas's, and in both cases the answer the graph gives for that model rather than a shape
- * guessed here. That is what makes a card the same size empty and full: the box comes from the ask, and the result
- * is only ever put inside it. A step (an upscaler, an angle re-render) is told no size at all, so the callers that
- * create one pass the shape the graph takes from the picture in front of it (#354).
+ * guessed here. That is what makes a card the same size empty and full: the box comes from the ask, and a graph
+ * that keeps its word lands its picture in it. A graph that does not is settled to the picture afterwards
+ * (`settleCardToPicture`, #364). A step (an upscaler, an angle re-render) is told no size at all, so the callers
+ * that create one pass the shape the graph takes from the picture in front of it (#354).
  */
 export function createCanvasNode(config: AiConfig, type: CanvasNodeTypeId, position: Position, metadata?: CanvasNodeMetadata): CanvasNodeData {
     const spec = getNodeSpec(type);
@@ -39,15 +40,16 @@ export function createCanvasNode(config: AiConfig, type: CanvasNodeTypeId, posit
 }
 
 /**
- * Put a run's picture into the card it was asked for: the metadata changes, the box does not.
+ * Put a run's picture into the card it was asked for, and leave the card the picture's shape.
  *
- * The card was drawn at the shape that run was told to draw, so the picture fills it. When the graph answered
- * with something else — a model that ignored the size it was given — the card keeps the shape that was asked
- * for and the picture is drawn inside it: the run's disagreement shown, rather than hidden by the card quietly
- * resizing itself (#354).
+ * The card was drawn at the shape that run was told to draw, so a graph that keeps its word changes nothing
+ * here: the picture fills the box that was made for it, and the card is the same size empty and full. When the
+ * graph answers with something else — an edit that follows the picture it was handed, a model that rounds its
+ * canvas to its own grid — the card is settled to the picture, because that is the only statement about the
+ * shape that cannot be wrong (#364).
  */
 export function applyGeneratedImage(node: CanvasNodeData, image: UploadedImage): CanvasNodeData {
-    return { ...node, metadata: { ...node.metadata, ...imageMetadata(image) } };
+    return settleCardToPicture({ ...node, metadata: { ...node.metadata, ...imageMetadata(image) } });
 }
 
 /**

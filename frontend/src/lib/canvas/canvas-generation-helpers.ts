@@ -1,6 +1,7 @@
 import { defaultConfig, resolveModelForCapability, type AiConfig } from "@/stores/use-config-store";
 import i18n from "@/i18n";
 import { heldNoun } from "@/lib/canvas/node-generation-facts";
+import { settleCardToPicture } from "@/lib/canvas/canvas-node-size";
 import { ensureImagePreview, resolveImageUrl } from "@/services/image-storage";
 import { resolveMediaUrl } from "@/services/file-storage";
 import { referenceUrl } from "@/lib/canvas/canvas-node-factory";
@@ -153,6 +154,20 @@ export function adoptLegacyRunIds(nodes: CanvasNodeData[]) {
         const { videoTaskId: _video, audioRunId: _audio, imageRunId: _image, ...rest } = metadata;
         return { ...node, metadata: { ...rest, runId: node.metadata?.runId || legacy } };
     });
+}
+
+/**
+ * What a canvas written by a build that drew the box from the ask looks like when it is opened.
+ *
+ * A picture card's box is its picture's rect (#364), and a document written before that rule can hold a card
+ * that is not: a Qwen edit card recorded square (220×220) over the 1376×768 answer its graph actually drew, and
+ * every time that canvas was opened it showed the same band of canvas above and below the picture. Nothing else
+ * would ever correct it — the run is over, and no new run is owed one — so the box is settled on read, from the
+ * picture's own dimensions the same document already carries. A card that already frames its picture answers with
+ * itself and is not rewritten.
+ */
+export function settleCardsToPictures(nodes: CanvasNodeData[]) {
+    return nodes.map(settleCardToPicture);
 }
 
 /**
