@@ -12674,7 +12674,9 @@ no longer kept in memory at all), `internal/server/routes_agent.go` (no intercep
   exactly when `inputs.go` offers that key, so an unstated run never reaches the node its numbers sit in.
 - **A card's box is its picture's shape.** While the picture does not exist that shape is the one the run is asked
   to draw (#354, #359); once it exists it is the picture's own pixels — `settleCardToPicture`
-  (`canvas-node-size.ts`), called when a picture lands (`applyGeneratedImage`) and when a document is opened
+  (`canvas-node-size.ts`), called when a picture lands (`applyGeneratedImage`, which every writer of a picture into
+  a card goes through — the run queue, and the four editors that submit a request of their own: inpaint, outpaint,
+  layout, angle) and when a document is opened
   (`settleCardsToPictures`, in the restore path). Unconditional, with no threshold: a card that already frames its
   picture answers with itself, so the ordinary case is the identity and nothing moves. A press that hands the run a
   picture passes that picture's shape into `planRunShape` — `source` is unanswerable without the picture in hand,
@@ -12747,11 +12749,13 @@ the same knob-sized graph, once with no image binding (`squareOf squareness 768x
 and as a single indexed reference (both `source`, and no pixels claimed) — and the shipped registry now answers
 `source` for the family's own file, its `edit` variant and the angle graph, where it answered `squareOf resolution
 1024x1024` and `ask 1024x1024`; `t2i` stays `ask 1024x1024`, inpaint `source`, outpaint `ask`.
-`frontend/tests/node-card-size.test.ts` (33): the reported card — 220×220 over 1376×768 settled to the picture's
+`frontend/tests/node-card-size.test.ts` (34): the reported card — 220×220 over 1376×768 settled to the picture's
 ratio with both bands exactly zero, corner unchanged, floor honoured, and answering again returns the same object —
 the read path settling one picture card and returning every other card in the document unchanged, a card in an
-`edit` mode framed at the picture its graph copies and then *not* moved by that picture arriving, and a graph whose
-contract stated settling to the answer with zero bands. The #354 and #359 cases stand as they were: a
+`edit` mode framed at the picture its graph copies and then *not* moved by that picture arriving, a graph whose
+contract stated settling to the answer with zero bands, and the editors that submit their own request: a card drawn
+at the shape they asked for takes the shape that arrived, with the run's own record — prompt, layout, the file's
+facts — still beside it. The #354 and #359 cases stand as they were: a
 picture that lands in the box made for it leaves box and position identical, a film card is not restyled by its
 clip, and the two readers of a shape still agree for every size either can state. The reported document was then
 read through the read path itself: the two edit cards go `220×220 → 286.67×160` with their band going
@@ -12761,7 +12765,8 @@ browser: the numbers were read out of the document and the code that draws it, n
 
 **Where** `internal/workflow/outputshape.go` (`sizingNodeID`, `resolveStop`, `Entry.picturesReached`),
 `frontend/src/lib/canvas/canvas-node-size.ts` (`settleCardToPicture`; the file's own statement of what a box is),
-`frontend/src/lib/canvas/canvas-node-factory.ts` (`applyGeneratedImage`),
+`frontend/src/lib/canvas/canvas-node-factory.ts` (`applyGeneratedImage`, now also the four editors' own writes —
+`use-image-editors.ts`),
 `frontend/src/lib/canvas/canvas-generation-helpers.ts` (`settleCardsToPictures`),
 `frontend/src/pages/canvas/project.tsx` (the restore path),
 `frontend/src/pages/canvas/hooks/use-generation-runs.ts` (the first reference's shape at the press),

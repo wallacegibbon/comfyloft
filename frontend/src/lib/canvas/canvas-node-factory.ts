@@ -47,9 +47,15 @@ export function createCanvasNode(config: AiConfig, type: CanvasNodeTypeId, posit
  * graph answers with something else — an edit that follows the picture it was handed, a model that rounds its
  * canvas to its own grid — the card is settled to the picture, because that is the only statement about the
  * shape that cannot be wrong (#364).
+ *
+ * `extra` is what the caller knows about the run and the file does not carry: the prompt it was asked with, a
+ * layout, the workflow record. Every editor that submits a request of its own — an inpaint, an outpaint, a
+ * layout, an angle re-render — writes a picture through here too, because a card is settled by a landing
+ * picture wherever it lands; those callers used to spread the metadata themselves, and a band reappeared beside
+ * the picture until the canvas was reopened.
  */
-export function applyGeneratedImage(node: CanvasNodeData, image: UploadedImage): CanvasNodeData {
-    return settleCardToPicture({ ...node, metadata: { ...node.metadata, ...imageMetadata(image) } });
+export function applyGeneratedImage(node: CanvasNodeData, image: UploadedImage, extra: CanvasNodeData["metadata"] = {}): CanvasNodeData {
+    return settleCardToPicture({ ...node, metadata: { ...node.metadata, ...imageMetadata(image), ...extra } });
 }
 
 /**

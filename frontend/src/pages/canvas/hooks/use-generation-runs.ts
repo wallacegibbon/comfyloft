@@ -158,8 +158,9 @@ export function useGenerationRuns(deps: GenerationRunDeps) {
      *
      * Called by the live run and by the resume path alike, which is what makes a reloaded run look like one
      * that never stopped. The picture is the file the run wrote into the canvas — nothing is copied (#173) —
-     * and the card it lands in is not touched: the box was decided by what the run was asked to draw, before
-     * it ran, and a result that disagrees with it is drawn inside the box rather than resizing it (#354).
+     * and the card it lands in takes that picture's shape (#364): the box was drawn at the shape the run was
+     * asked for, so a graph that keeps its word leaves it exactly where it was, and one that does not is
+     * corrected to the pixels, which are the only statement about the shape that cannot be wrong.
      */
     const fillImage = useCallback(
         async (rootId: string, uploaded: UploadedImage) => {

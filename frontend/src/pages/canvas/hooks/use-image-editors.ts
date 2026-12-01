@@ -16,7 +16,7 @@ import type { CanvasOutpaintPayload } from "@/components/canvas/canvas-node-outp
 import type { CanvasMossLayoutPayload } from "@/components/canvas/canvas-node-moss-layout-dialog";
 import type { CanvasImageSplitParams } from "@/components/canvas/canvas-node-split-dialog";
 import type { CanvasImageAngleParams } from "@/components/canvas/canvas-node-angle-dialog";
-import { buildImageGenerationMetadata, buildStepNodeMetadata, imageMetadata, referenceUrl } from "@/lib/canvas/canvas-node-factory";
+import { applyGeneratedImage, buildImageGenerationMetadata, buildStepNodeMetadata, imageMetadata, referenceUrl } from "@/lib/canvas/canvas-node-factory";
 import { IMAGE_ANGLE_WORKFLOW, IMAGE_UPSCALE_WORKFLOW } from "@/lib/canvas/tool-workflows";
 import { buildAngleLabel, buildAnglePrompt, buildGenerationConfig, isGenerationCanceled } from "@/lib/canvas/canvas-generation-helpers";
 import { imageModeRefusalKey, modelForImageMode } from "@/lib/canvas/image-mode";
@@ -178,9 +178,10 @@ export function useImageEditors(deps: NodeEditorDeps) {
             const controller = startGenerationRequest(childId, node.id, childId);
             try {
                 const image = await requestEdit(generationConfig, prompt, references, { signal: controller.signal });
-                // The card it lands in is the one it was made for: the mask run is asked for the source's own
-                // size, so the child was drawn at the source's box and nothing here moves it (#354).
-                setNodes((prev) => prev.map((item) => (item.id === childId ? { ...item, metadata: { ...item.metadata, ...imageMetadata(image), prompt, ...generationMetadata } } : item)));
+                // The picture owns the card it lands in. The mask run is asked for the source's own size, so the
+                // child was normally drawn at the right shape already; if the graph answers with another one, the
+                // card is settled to the pixels rather than left banding (#364).
+                setNodes((prev) => prev.map((item) => (item.id === childId ? applyGeneratedImage(item, image, { prompt, ...generationMetadata }) : item)));
             } catch (error) {
                 if (isGenerationCanceled(error)) return;
                 const errorDetails = error instanceof Error ? error.message : t("canvas.runtime.maskFailed");
@@ -244,7 +245,7 @@ export function useImageEditors(deps: NodeEditorDeps) {
             const controller = startGenerationRequest(childId, node.id, childId);
             try {
                 const image = await requestEdit(generationConfig, payload.prompt, references, { signal: controller.signal });
-                setNodes((prev) => prev.map((item) => (item.id === childId ? { ...item, metadata: { ...item.metadata, ...imageMetadata(image), prompt: payload.prompt, ...generationMetadata } } : item)));
+                setNodes((prev) => prev.map((item) => (item.id === childId ? applyGeneratedImage(item, image, { prompt: payload.prompt, ...generationMetadata }) : item)));
             } catch (error) {
                 if (isGenerationCanceled(error)) return;
                 const errorDetails = error instanceof Error ? error.message : t("canvas.outpaint.failed");
@@ -296,7 +297,7 @@ export function useImageEditors(deps: NodeEditorDeps) {
             try {
                 const image = await requestGeneration(generationConfig, payload.summary, { signal: controller.signal });
                 if (!image) throw new Error(t("canvas.mossLayout.noImage"));
-                setNodes((prev) => prev.map((item) => (item.id === childId ? { ...item, metadata: { ...item.metadata, ...imageMetadata(image), prompt: payload.summary, layout: payload, ...generationMetadata } } : item)));
+                setNodes((prev) => prev.map((item) => (item.id === childId ? applyGeneratedImage(item, image, { prompt: payload.summary, layout: payload, ...generationMetadata }) : item)));
             } catch (error) {
                 if (isGenerationCanceled(error)) return;
                 const errorDetails = error instanceof Error ? error.message : t("canvas.mossLayout.failed");
@@ -392,7 +393,7 @@ export function useImageEditors(deps: NodeEditorDeps) {
             const controller = startGenerationRequest(childId, node.id, childId);
             try {
                 const image = await requestImageAngle(generationConfig, prompt, params, [sourceReference], { signal: controller.signal });
-                setNodes((prev) => prev.map((item) => (item.id === childId ? { ...item, metadata: { ...item.metadata, ...imageMetadata(image), prompt, ...generationMetadata } } : item)));
+                setNodes((prev) => prev.map((item) => (item.id === childId ? applyGeneratedImage(item, image, { prompt, ...generationMetadata }) : item)));
             } catch (error) {
                 if (isGenerationCanceled(error)) return;
                 const errorDetails = error instanceof Error ? error.message : t("canvas.runtime.generationFailed");

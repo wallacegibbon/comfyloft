@@ -319,6 +319,22 @@ describe("a card holds a picture at the picture's shape", () => {
         expect(opened[1]).not.toBe(card);
     });
 
+    test("an editor's own run settles the card it made too, and keeps what it records (#364)", () => {
+        // The inpaint, outpaint, layout and angle editors submit their request themselves and write the picture
+        // onto the card they created. Each spread the metadata by hand, so a graph that answered with a shape
+        // other than the one those cards were drawn at left a band beside the picture for the rest of the
+        // session — the same bug, invisible until the canvas was reopened and settled on read.
+        const card = emptyCard(CanvasNodeType.Image, { width: 340, height: 340 }, { prompt: "widen left", model: "image-qwen-edit" });
+        const filled = applyGeneratedImage(card, picture(1376, 768), { prompt: "widen left", layout: { summary: "a wide field", regions: [], width: 1024, height: 1024 } });
+        expect(filled.width / filled.height).toBeCloseTo(1376 / 768, 6);
+        expect(bandsOf({ width: filled.width, height: filled.height }, { width: 1376, height: 768 })).toEqual({ left: expect.closeTo(0, 6), top: expect.closeTo(0, 6) });
+        // What the caller knows about the run survives the picture: its words, its layout, and the file's facts.
+        expect(filled.metadata?.prompt).toBe("widen left");
+        expect(filled.metadata?.layout).toEqual({ summary: "a wide field", regions: [], width: 1024, height: 1024 });
+        expect(filled.metadata?.storageKey).toBe("files/task_1.png");
+        expect(filled.metadata?.naturalWidth).toBe(1376);
+    });
+
     test("the same for a film: the clip does not restyle the card", () => {
         const config = configFor([{ name: "video-h3", capability: "video", output: { sizedBy: "ask", pixels: "1344x768" } }], "1024x1024");
         const card = createCanvasNode(config, CanvasNodeType.Video, { x: 500, y: 400 }, { model: "video-h3", vquality: "720" });
