@@ -139,24 +139,6 @@ export function hasResumableRun(node: CanvasNodeData) {
 }
 
 /**
- * What a canvas written before `runId` had one name looks like when it is opened.
- *
- * The three old names — `videoTaskId`, `audioRunId`, `imageRunId` — are read into `runId` and dropped, so
- * a run that was in flight when that build wrote the file is still picked up. Saved data, so the fields are
- * read through a record: the type has no room for them any more.
- */
-export function adoptLegacyRunIds(nodes: CanvasNodeData[]) {
-    return nodes.map((node) => {
-        const metadata = node.metadata as Record<string, unknown> | undefined;
-        if (!metadata) return node;
-        const legacy = [metadata.videoTaskId, metadata.audioRunId, metadata.imageRunId].find((value) => typeof value === "string" && value) as string | undefined;
-        if (!legacy) return node;
-        const { videoTaskId: _video, audioRunId: _audio, imageRunId: _image, ...rest } = metadata;
-        return { ...node, metadata: { ...rest, runId: node.metadata?.runId || legacy } };
-    });
-}
-
-/**
  * What a canvas written by a build that drew the box from the ask looks like when it is opened.
  *
  * A picture card's box is its picture's rect (#364), and a document written before that rule can hold a card

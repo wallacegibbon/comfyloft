@@ -85,7 +85,6 @@ import {
     withoutEmptiedGroups,
 } from "@/lib/canvas/canvas-node-geometry";
 import {
-    adoptLegacyRunIds,
     audioExtension,
     buildGenerationConfig,
     failedWatch,
@@ -646,10 +645,9 @@ function InfiniteCanvasPage() {
             rememberLastCanvas(projectId);
             setActiveCanvas(projectId);
 
-            // A canvas written before `runId` had one name is read into it first, so a run that was in flight
-            // then is still picked up (#235). Cards left framed for a shape their picture never had — a Qwen
-            // edit card square over a landscape answer — are settled to the picture they hold (#364).
-            const restoredNodes = await hydrateCanvasImages(settleCardsToPictures(resetInterruptedGeneration(adoptLegacyRunIds(project.nodes))));
+            // Cards left framed for a shape their picture never had — a Qwen edit card square over a
+            // landscape answer — are settled to the picture they hold (#364).
+            const restoredNodes = await hydrateCanvasImages(settleCardsToPictures(resetInterruptedGeneration(project.nodes)));
             // The trash draws pictures too, so it is hydrated the same way: what the document keeps is
             // `files/<name>`, and what a thumbnail needs is the URL it is served at (#327).
             const restoredTrash = await hydrateCanvasTrash(project.trash);

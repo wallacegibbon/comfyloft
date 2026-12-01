@@ -122,11 +122,10 @@ export type CanvasNodeMetadata = {
     /**
      * The server run producing this node's content, kept so the watch survives the page.
      *
-     * One field for every kind of content. It used to be three — `videoTaskId`, `audioRunId`, `imageRunId` —
-     * named after the order the three were moved onto the server, and the predicates that read them drifted
-     * with the names: video resumed on a reload whatever its status, audio and image only while they were
-     * still `loading`. A canvas written before this keeps its old name until it is opened, where it is read
-     * into this one (`adoptLegacyRunIds`).
+     * One field for every kind of content. It used to be three, named after the order the three kinds were
+     * moved onto the server, and the predicates reading them drifted with the names: one kind resumed on a
+     * reload whatever its status, the others only while they were still `loading`. One name means one
+     * predicate (#235).
      */
     runId?: string;
     /**

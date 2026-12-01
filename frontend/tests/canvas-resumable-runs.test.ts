@@ -10,7 +10,7 @@ import { describe, expect, it, vi } from "vitest";
  */
 vi.mock("@/i18n", () => ({ default: { t: (key: string) => key } }));
 
-const { adoptLegacyRunIds, failedWatch, hasResumableRun, resetInterruptedGeneration } = await import("@/lib/canvas/canvas-generation-helpers");
+const { failedWatch, hasResumableRun, resetInterruptedGeneration } = await import("@/lib/canvas/canvas-generation-helpers");
 const { RunFailedError } = await import("@/services/api/runs");
 
 type Node = Parameters<typeof hasResumableRun>[0];
@@ -60,27 +60,6 @@ describe("resetInterruptedGeneration", () => {
         // A failure that was on the canvas before the page closed is what happened; opening the canvas is
         // not the place to quietly clear it.
         expect(resetInterruptedGeneration([node({ metadata: { status: "error", errorDetails: "CUDA out of memory", runId: "run_1" } })])[0].metadata?.errorDetails).toBe("CUDA out of memory");
-    });
-});
-
-describe("adoptLegacyRunIds", () => {
-    it("reads the three old names into the one field, and drops them", () => {
-        const cases: Array<[string, string]> = [
-            ["video", "videoTaskId"],
-            ["audio", "audioRunId"],
-            ["image", "imageRunId"],
-        ];
-        for (const [type, legacy] of cases) {
-            const [adopted] = adoptLegacyRunIds([node({ type, metadata: { status: "loading", [legacy]: "task_9" } })]);
-            expect(adopted.metadata).toMatchObject({ runId: "task_9" });
-            expect(adopted.metadata).not.toHaveProperty(legacy);
-        }
-    });
-
-    it("keeps a run id the canvas already has, and leaves a node without one alone", () => {
-        const [kept] = adoptLegacyRunIds([node({ metadata: { runId: "run_now", videoTaskId: "task_old" } })]);
-        expect(kept.metadata).toMatchObject({ runId: "run_now" });
-        expect(adoptLegacyRunIds([node({ metadata: { status: "idle" } })])[0].metadata).toEqual({ status: "idle" });
     });
 });
 
