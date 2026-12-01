@@ -13,17 +13,20 @@ import (
 	"comfyloft/internal/util"
 )
 
-// MainModels records the per-workflow main-model override.
+// MainModels records the main-model overrides the resource center shows and setup applies.
 //
-// Version 2 stores workflow-scoped overrides directly; the version 1 pack-scoped map
-// is still read and indexed so existing data files keep working.
+// An override is recorded two ways, and both are live: against a pack, which is the choice for every
+// workflow that pack serves, and against one workflow, which wins over it. The file holds both maps; the
+// `version` label is for a human reader — nothing branches on it.
 type MainModels struct {
 	mu       sync.Mutex
 	file     string
 	logger   *logx.Logger
 	packs    map[string]mainModelPack
 	workflow map[string]string
-	legacy   map[string]string
+	// fromPacks is the pack map indexed by workflow: what each of a pack's workflows would inherit.
+	// Derived, never stored separately, so it cannot disagree with the packs it came from.
+	fromPacks map[string]string
 }
 
 type mainModelPack struct {
@@ -34,11 +37,11 @@ type mainModelPack struct {
 // NewMainModels builds the store.
 func NewMainModels(dataDir string, logger *logx.Logger) *MainModels {
 	return &MainModels{
-		file:     filepath.Join(dataDir, "main-models.json"),
-		logger:   logger,
-		packs:    map[string]mainModelPack{},
-		workflow: map[string]string{},
-		legacy:   map[string]string{},
+		file:      filepath.Join(dataDir, "main-models.json"),
+		logger:    logger,
+		packs:     map[string]mainModelPack{},
+		workflow:  map[string]string{},
+		fromPacks: map[string]string{},
 	}
 }
 
@@ -83,12 +86,12 @@ func (m *MainModels) Load() {
 	m.rebuildLocked()
 }
 
-// rebuildLocked indexes the legacy pack map by workflow id.
+// rebuildLocked re-derives what each workflow inherits from its pack.
 func (m *MainModels) rebuildLocked() {
-	m.legacy = map[string]string{}
+	m.fromPacks = map[string]string{}
 	for _, pack := range m.packs {
 		for _, workflowID := range pack.Workflows {
-			m.legacy[workflowID] = pack.File
+			m.fromPacks[workflowID] = pack.File
 		}
 	}
 }
@@ -107,7 +110,7 @@ func (m *MainModels) FileForWorkflow(workflowID string) string {
 	if file, ok := m.workflow[workflowID]; ok {
 		return file
 	}
-	return m.legacy[workflowID]
+	return m.fromPacks[workflowID]
 }
 
 // Set records an override for one pack.

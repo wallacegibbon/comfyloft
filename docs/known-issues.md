@@ -58,3 +58,23 @@ same code used to draw.
 hang off that corner — and make the scan read the cards the same call is placing, which is what
 `captureFrames` already does with its `children` array. The alternative is to accept overlap and let the person
 move the pieces, in which case the tools should at least not stack a grid on the card it was cut from.
+
+---
+
+## 4. A main-model override can be read but never written
+
+**Symptom** Nothing shows the "using your choice" tag in the resource centre, and a workflow never renders a model
+its graph does not name. The picker's words exist in both languages (`resourceMainModelFailed`, the
+`mainModel*` labels) and the payload field is declared (`mainModel` in `services/api/resources.ts`), so the
+feature looks present and is not.
+
+**Cause** `MainModels` (`internal/store/preferences.go`) has two write methods and neither has a caller outside its
+own tests: no route reaches them, and no client sends one. The reads are live — the resource status asks
+(`FileForPack`, `FileForWorkflow`), `setup` applies whatever they answer, and `New`/`Load` run at startup — so
+today the file is always empty and both reads answer "". The only way to set an override now is to hand-write
+`data/main-models.json`.
+
+**Fix to decide** Either finish it — a `PUT /api/resources/main-model` taking `{pack}` or `{workflow}` and `file`,
+which is what the two methods already speak, plus the control in the resource centre — or delete the store and the
+read paths that ask it, so the resource centre stops describing a choice nobody can make. Keeping it half-wired
+costs a store, an index, two lookups and a payload shape that can never be populated.
