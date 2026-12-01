@@ -1,5 +1,5 @@
-// Package store holds the server's small JSON-backed state: the main-model override file. Nothing
-// here runs anything; it remembers what the user chose.
+// Package store holds the server's small JSON-backed state: the main-model overrides and the speech
+// servers dictation can use. Nothing here runs anything; it remembers what the user chose.
 package store
 
 import (
