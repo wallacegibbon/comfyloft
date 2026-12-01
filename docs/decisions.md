@@ -12843,14 +12843,20 @@ that can be raised stands at it, and a piece outside the aspect the canvas draws
 
 **Cost** A grid with an extreme cut comes back wide: the scale is set by the largest card's floor, so a 9:1 split
 of a landscape produces a wide card and a narrow one beside it. That is the picture, and it is what the user
-drew with the cut lines.
+drew with the cut lines. A grid is still placed to the right of the card it was cut from with no collision scan —
+`crop` and `split` never had one — so the wider grid an uneven cut produces can land on a neighbouring card.
+That is a placement question this entry does not settle; it is unchanged here.
 
 **Tested** `frontend/tests/node-card-size.test.ts` (37): an even 2×2 split of 1376×768 — four identical cards,
 each at 688:384 with both bands exactly zero and none under the floor; a dragged cut at 9:1 — each column and row
 keeps its own measure, every card's ratio is its own piece's ratio with zero bands, the placement measures are
 the same numbers as the boxes, and the strip stays material rather than forcing the grid to a screenful; a grid
-of panorama strips keeps its 12:1 and is not grown. Not watched in a browser: the geometry is the arithmetic the
-unit tests hold, and the dialog's own drag was not driven.
+of panorama strips keeps its 12:1 and is not grown. Then driven in a browser, on the canvas #364's report came
+from: the split dialog opened on its 1280×720 card, its cut lines dragged to 25.9% and 34.7% — the pieces are
+331×249, 949×249, 331×471 and 949×471 — and the four cards that appeared measured 167×126, 477×126, 167×237
+and 477×237: each card's ratio is its own piece's ratio (1.33, 3.79, 0.71, 2.01), every band reads 0 within a
+sub-pixel of the zoom, and no two of them overlap. Under the cell rule they would all four have been 1.33. The
+three cards already on that canvas measured a −0.3px band at the same zoom, which is #364 holding.
 
 **Where** `frontend/src/lib/canvas/canvas-node-size.ts` (`splitGridBoxes`, `SplitPieceShape`),
 `frontend/src/pages/canvas/hooks/use-image-editors.ts` (`splitImageNode` places by the grid's measures). Applies

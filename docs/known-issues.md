@@ -38,3 +38,23 @@ the agent can ask that needs a word back and is not a `tool` call the page can r
 `:tool_confirm`/`:tool_decline` command down, the shape MCP's own confirmation already has — or refuse to start
 when the flag is configured, so the gap is named at startup instead of found as a turn that never ends. The
 second is the smaller change and the honest one while no surface exists to answer with.
+
+---
+
+## 3. A split's or crop's card is placed without looking at what is there
+
+**Symptom** Two cards drawn on top of each other. Seen on `456f354d9275` while checking #366: splitting that
+canvas's 1280×720 card with its cut lines at 25.9% and 34.7% drew a four-card grid that lay across an existing
+card by 56–150px of screen.
+
+**Cause** `cropImageNode` and `splitImageNode` (`frontend/src/pages/canvas/hooks/use-image-editors.ts`) place
+their children at `source.position + source.width + 96` and step from there. Nothing asks the page's nodes.
+`captureFrames` (`project.tsx`) does ask, and steps the new card down until it clears — so the canvas already
+owns the answer and does not use it for the two tools that make the most cards at once. An uneven cut makes it
+worse than it was: the grid is scaled as a whole (#366), so a lopsided split is wider than the even grid the
+same code used to draw.
+
+**Fix to decide** Reuse the frame capture's scan — place the first card clear of everything, then let the grid
+hang off that corner — and make the scan read the cards the same call is placing, which is what
+`captureFrames` already does with its `children` array. The alternative is to accept overlap and let the person
+move the pieces, in which case the tools should at least not stack a grid on the card it was cut from.
