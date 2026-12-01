@@ -7,7 +7,7 @@ import { requestEdit, requestGeneration, requestImageAngle } from "@/services/ap
 import { uploadImage } from "@/services/image-storage";
 import { useConfigStore, useEffectiveConfig } from "@/stores/use-config-store";
 import { cropDataUrl, splitDataUrl } from "@/lib/canvas/canvas-image-data";
-import { fitBox, nodeShape } from "@/lib/canvas/canvas-node-size";
+import { fitBox, nodeShape, splitGridBoxes } from "@/lib/canvas/canvas-node-size";
 import { planRunShape, runAskOf } from "@/lib/canvas/run-shape";
 import { CanvasNodeType, type CanvasNodeData } from "@/types/canvas";
 import type { CanvasImageCropRect } from "@/components/canvas/canvas-node-crop-dialog";
@@ -74,24 +74,31 @@ export function useImageEditors(deps: NodeEditorDeps) {
             const pieces = await splitDataUrl(node.metadata.content, params).catch(() => []);
             if (!pieces.length) return toast.error(t("common.imageReadFailed"));
             const uploaded = await Promise.all(pieces.map((piece) => uploadImage(piece.dataUrl)));
-            // An even split makes every piece the same shape, so one box is the grid's cell: that shape, inside the
-            // cell the source card's grid implies. Deriving it from the pieces rather than from the source card's
-            // box is what keeps a cell the shape of the picture inside it (#359).
-            const cell = fitBox({ width: uploaded[0]!.width, height: uploaded[0]!.height }, { width: node.width / params.columns, height: node.height / params.rows });
+            // Every card is its own piece's shape, and the grid is the scale that whole set fits at. The dialog
+            // lets the cut lines be dragged, so the pieces are not one shape: sizing every card from the first
+            // piece banded a card around every piece the cuts made narrower — #364's defect, in a grid. The box
+            // is still derived from the pieces rather than from the source card's box, which is what keeps each
+            // card the shape of the picture inside it (#359), and the grid is drawn inside that box.
+            const grid = splitGridBoxes(
+                pieces.map((piece, index) => ({ shape: { width: uploaded[index]!.width, height: uploaded[index]!.height }, row: piece.row, column: piece.column })),
+                { width: node.width, height: node.height },
+            );
             const gap = 16;
-            const cellWidth = cell.width;
-            const cellHeight = cell.height;
+            // A column is as wide as the pictures in it, so the offset of a card is the sum of the columns to
+            // its left — the composition the cut lines drew, one card at a time.
+            const offsetOf = (sizes: number[], index: number) => sizes.slice(0, index).reduce((total, size) => total + size, 0) + index * gap;
             const startX = node.position.x + node.width + 96;
             const startY = node.position.y;
             const childNodes = uploaded.map((image, index) => {
                 const piece = pieces[index]!;
+                const box = grid.boxes[index]!;
                 const id = nanoid();
                 return {
                     id,
                     type: CanvasNodeType.Image,
-                    position: { x: startX + piece.column * (cellWidth + gap), y: startY + piece.row * (cellHeight + gap) },
-                    width: cellWidth,
-                    height: cellHeight,
+                    position: { x: startX + offsetOf(grid.columnWidths, piece.column), y: startY + offsetOf(grid.rowHeights, piece.row) },
+                    width: box.width,
+                    height: box.height,
                     // Likewise no prompt: a piece of a picture was not generated either (#297).
                     metadata: imageMetadata(image),
                 } satisfies CanvasNodeData;

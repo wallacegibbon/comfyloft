@@ -71,6 +71,50 @@ export function fitBox(shape: MediaShape, limits: MediaShape, floor: MediaShape 
     return { width: box.width * grow, height: box.height * grow };
 }
 
+/**
+ * The boxes of a split's grid, every card its own picture's shape.
+ *
+ * A split's cut lines are the user's — the dialog drags them — so its pieces are not one shape, and no single
+ * cell can frame them all: drawing every card at the first piece's shape bands a card around every piece the
+ * cuts made narrower, which is #364's defect wearing a grid. So each column is as wide as the pictures in it
+ * and each row as tall as the pictures in it, and one scale turns those pixel measurements into card boxes.
+ *
+ * One scale for the whole grid is what keeps the pieces tiling the way the picture they were cut out of did —
+ * the composition survives the split, which is the only thing a grid of pieces is for. `limits` is the box the
+ * grid is drawn inside, the card the pieces came from, and the scale is the one `fitBox` would use for that
+ * card: the grid comes back about the size of the picture it was split.
+ *
+ * The floor holds per card, as it does everywhere (#270): the scale grows rather than a card being drawn under
+ * what a drag and `resize_node` would refuse. A picture outside the aspect the canvas accepts for one is
+ * material, not an ask, and is left at the scale the grid asks for — the same exception `fitBox` makes, since a
+ * strip 100×3000 would otherwise scale the whole grid to a screenful.
+ *
+ * Answers with the box of each piece, in the order it was handed in, plus the width of every column and the
+ * height of every row: the caller places a card by running those sums and adding its own gap.
+ */
+export function splitGridBoxes(pieces: Array<{ shape: MediaShape; row: number; column: number }>, limits: MediaShape): { boxes: MediaShape[]; columnWidths: number[]; rowHeights: number[] } {
+    const columnCount = pieces.reduce((widest, piece) => Math.max(widest, piece.column + 1), 0);
+    const rowCount = pieces.reduce((tallest, piece) => Math.max(tallest, piece.row + 1), 0);
+    const columnWidths = Array.from({ length: columnCount }, (_, column) => Math.max(0, ...pieces.filter((piece) => piece.column === column).map((piece) => piece.shape.width)));
+    const rowHeights = Array.from({ length: rowCount }, (_, row) => Math.max(0, ...pieces.filter((piece) => piece.row === row).map((piece) => piece.shape.height)));
+    const grid = { width: columnWidths.reduce((total, width) => total + width, 0), height: rowHeights.reduce((total, height) => total + height, 0) };
+    if (grid.width <= 0 || grid.height <= 0) return { boxes: pieces.map((piece) => ({ ...piece.shape })), columnWidths, rowHeights };
+
+    let scale = Math.min(limits.width / grid.width, limits.height / grid.height);
+    const floorFor = (shape: MediaShape) => {
+        const ratio = shape.width / Math.max(1, shape.height);
+        if (ratio > IMAGE_MAX_RATIO || ratio < 1 / IMAGE_MAX_RATIO) return 1;
+        return Math.max(NODE_MIN_SIZE.width / (shape.width * scale), NODE_MIN_SIZE.height / (shape.height * scale));
+    };
+    const grow = Math.max(1, ...pieces.map((piece) => floorFor({ width: columnWidths[piece.column] || 1, height: rowHeights[piece.row] || 1 })));
+    scale *= grow;
+    return {
+        boxes: pieces.map((piece) => ({ width: (columnWidths[piece.column] || 0) * scale, height: (rowHeights[piece.row] || 0) * scale })),
+        columnWidths: columnWidths.map((width) => width * scale),
+        rowHeights: rowHeights.map((height) => height * scale),
+    };
+}
+
 /** The ceiling a picture card is drawn under. A film's own ceiling is smaller, and lives with the film's writer. */
 export const IMAGE_CARD_MAX_SIZE = { width: 640, height: 640 };
 

@@ -12817,3 +12817,41 @@ pass as they were written.
 
 **Where** `internal/workflow/registry.go` (`mergeAccepts`, and the one line of `mergeVariant` that now calls it),
 `internal/workflow/media_test.go`, `docs/known-issues.md` (the entry describing this stops being a defect).
+
+## 366. A split's grid is scaled once, and every card is its own piece's shape
+
+**Decision** A split draws one card per piece, and each card is that piece's shape. `splitGridBoxes`
+(`frontend/src/lib/canvas/canvas-node-size.ts`) measures the grid from the pieces — a column is as wide as the
+pictures in it, a row as tall as the pictures in it — and applies **one** scale to the whole thing: the scale
+`fitBox` would use for the source card, so the grid comes back about the size of the picture it was cut out of.
+Cards are then placed by running those column widths and row heights, plus the gap. No cell is computed, and
+nothing restates the row and column counts: they come from the pieces the split actually made.
+
+**Why** The split dialog's cut lines are dragged (`canvas-node-split-dialog.tsx`, `SplitGrid`), so the pieces are
+not one shape — that is the tool working, not an edge case. The hook sized every card from `uploaded[0]`: a cut
+near the right edge put a 100px-wide strip inside a card nine times wider, banding it the way #364's report did,
+and the same arithmetic put a card 1px off for any split whose count does not divide the picture
+(`buildSplitCuts` floors). One cell cannot frame shapes that differ; #364's rule can, and it needs only that the
+grid's measures come from the pieces instead of from one of them.
+
+**Why one scale, and not each card scaled to itself** A split is for seeing the pieces as the picture they came
+from. Scaled independently, a 9:1 cut becomes nine equal-looking cards and the composition is gone; one scale
+keeps the pieces in proportion *and* makes them tile — per-card `fitBox` calls would grow some cards past their
+column and have them overlap. So the floor (#270) is honoured through the scale: it grows until the widest card
+that can be raised stands at it, and a piece outside the aspect the canvas draws pictures at
+(`IMAGE_MAX_RATIO`) is material and rides along at the grid's measure, exactly the exception `fitBox` makes.
+
+**Cost** A grid with an extreme cut comes back wide: the scale is set by the largest card's floor, so a 9:1 split
+of a landscape produces a wide card and a narrow one beside it. That is the picture, and it is what the user
+drew with the cut lines.
+
+**Tested** `frontend/tests/node-card-size.test.ts` (37): an even 2×2 split of 1376×768 — four identical cards,
+each at 688:384 with both bands exactly zero and none under the floor; a dragged cut at 9:1 — each column and row
+keeps its own measure, every card's ratio is its own piece's ratio with zero bands, the placement measures are
+the same numbers as the boxes, and the strip stays material rather than forcing the grid to a screenful; a grid
+of panorama strips keeps its 12:1 and is not grown. Not watched in a browser: the geometry is the arithmetic the
+unit tests hold, and the dialog's own drag was not driven.
+
+**Where** `frontend/src/lib/canvas/canvas-node-size.ts` (`splitGridBoxes`, `SplitPieceShape`),
+`frontend/src/pages/canvas/hooks/use-image-editors.ts` (`splitImageNode` places by the grid's measures). Applies
+#364 and amends #359's split case.

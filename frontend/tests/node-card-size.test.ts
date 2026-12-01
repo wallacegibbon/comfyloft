@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 
 import { getNodeSpec } from "../src/constant/canvas";
-import { cardBoxForRun, fitBox, IMAGE_CARD_MAX_SIZE, NODE_MIN_SIZE, nodeShape, nodeSizeForRun, settleCardToPicture } from "../src/lib/canvas/canvas-node-size";
+import { cardBoxForRun, fitBox, IMAGE_CARD_MAX_SIZE, NODE_MIN_SIZE, nodeShape, nodeSizeForRun, settleCardToPicture, splitGridBoxes } from "../src/lib/canvas/canvas-node-size";
 import { settleCardsToPictures } from "../src/lib/canvas/canvas-generation-helpers";
 import { applyGeneratedImage, applyNodeConfigPatch, createCanvasNode } from "../src/lib/canvas/canvas-node-factory";
 import { applyGeneratedVideo } from "../src/lib/canvas/canvas-generated-video";
@@ -420,5 +420,61 @@ describe("a step is handed a picture, not a size", () => {
         expect(cardBoxForRun(config, { ...card, ...box }, { model: "image-zit", size: "1024x1024" })).toEqual({});
         // Only the box: the top-left stays where it was, as `resize_node` keeps it (#270).
         expect(box).not.toHaveProperty("position");
+    });
+});
+
+describe("a split's grid gives every piece its own box", () => {
+    /** The pieces of a split: these are the cut positions a user drags in the dialog. */
+    function gridOf(columnWidths: number[], rowHeights: number[]): Array<{ shape: MediaShape; row: number; column: number }> {
+        const pieces: Array<{ shape: MediaShape; row: number; column: number }> = [];
+        rowHeights.forEach((height, row) => columnWidths.forEach((width, column) => pieces.push({ shape: { width, height }, row, column })));
+        return pieces;
+    }
+
+    test("an even split keeps one cell for every card, at the picture's shape", () => {
+        // 1376×768 cut in half both ways, drawn inside the 340×191.25 card it was cut out of.
+        const grid = splitGridBoxes(gridOf([688, 688], [384, 384]), { width: 340, height: 191.25 });
+        expect(grid.boxes).toHaveLength(4);
+        for (const [index, box] of grid.boxes.entries()) {
+            expect(box.width / box.height).toBeCloseTo(688 / 384, 6);
+            expect(bandsOf(box, { width: 688, height: 384 })).toEqual({ left: expect.closeTo(0, 6), top: expect.closeTo(0, 6) });
+            expect({ width: box.width, height: box.height }).toEqual({ width: grid.boxes[0]!.width, height: grid.boxes[0]!.height });
+            expect(box.width).toBeGreaterThanOrEqual(NODE_MIN_SIZE.width);
+            expect(box.height).toBeGreaterThanOrEqual(NODE_MIN_SIZE.height);
+            void index;
+        }
+    });
+
+    test("cut lines the user dragged give each column and row its own measure (#364)", () => {
+        // A cut near the right edge: two columns 9:1 wide. Sizing every card from the first piece — what the
+        // grid used to do — left the narrow strip inside a card 9 times too wide, the same band #364 is about.
+        const grid = splitGridBoxes(gridOf([900, 100], [384, 384]), { width: 340, height: 191.25 });
+        for (const [index, box] of grid.boxes.entries()) {
+            const piece = { width: index % 2 === 0 ? 900 : 100, height: 384 };
+            expect(box.width / box.height).toBeCloseTo(piece.width / piece.height, 6);
+            expect(bandsOf(box, piece)).toEqual({ left: expect.closeTo(0, 6), top: expect.closeTo(0, 6) });
+            // The box a card is drawn at, and the measures the caller places the cards by, are the same numbers.
+            expect(box.width).toBeCloseTo(grid.columnWidths[index % 2]!, 6);
+            expect(box.height).toBeCloseTo(grid.rowHeights[Math.floor(index / 2)]!, 6);
+        }
+        // One scale for the whole grid, so the cut's proportions survive and the pieces still read as the
+        // picture they were cut out of: a 9:1 cut stays a 9:1 cut in the boxes and in the placement.
+        expect(grid.columnWidths[0]! / grid.columnWidths[1]!).toBeCloseTo(9, 6);
+        expect(grid.rowHeights[0]!).toBeCloseTo(grid.rowHeights[1]!, 6);
+        // The grid's scale is set by the widest card that needs raising to the floor the drag refuses (#270);
+        // a strip outside the aspect the canvas draws pictures at is material, so it rides along at that scale
+        // rather than forcing the grid to a screenful — the same exception `fitBox` makes.
+        expect(grid.boxes[0]!.height).toBeCloseTo(NODE_MIN_SIZE.height, 6);
+        expect(grid.boxes[1]!.width).toBeLessThan(NODE_MIN_SIZE.width);
+    });
+
+    test("a piece the canvas would not draw a picture at is material, and keeps the grid's scale", () => {
+        // The exception `fitBox` makes for a panorama (#270) holds here too: forcing such a strip to the floor
+        // would scale the whole grid to a screenful, so it is left at the grid's own measure.
+        const grid = splitGridBoxes(gridOf([1200, 1200], [100, 100]), { width: 600, height: 400 });
+        for (const box of grid.boxes) {
+            expect(box.width / box.height).toBeCloseTo(12, 6);
+            expect(box.height).toBeLessThan(NODE_MIN_SIZE.height);
+        }
     });
 });
