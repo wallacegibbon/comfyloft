@@ -1,17 +1,26 @@
 // Command deadcode is the Go half of `frontend/scripts/check-exports.cjs`: an exported identifier that nothing
-// outside its own file can reach.
+// outside its own file can reach, and a private function that nothing but its own declaration mentions.
 //
 // **Why it exists.** The canvas fails on an export nobody imports and `tsc` fails on an unused local, but neither
-// has a Go counterpart: `go vet` does not look at reachability, `golangci-lint`'s `unused` only sees unexported
-// names, and `deadcode` needs the module proxy. So an exported function whose last caller a refactor removed
-// stays behind, still claiming a capability, still compiling, and eleven of them had piled up before anything
-// looked (docs/known-issues.md #2, decisions #253).
+// has a Go counterpart: `go vet` does not look at reachability, `golangci-lint`'s `unused` is not part of any
+// gate here (`make check` is gofmt, vet, the tests and this program), and the `deadcode` command in
+// golang.org/x/tools needs the module proxy. So an exported function whose last caller a refactor removed stays
+// behind, still claiming a capability, still compiling, and eleven of them had piled up before anything looked
+// (docs/known-issues.md #2, decisions #253). The private half was left to `golangci-lint` on the assumption
+// that it was being run; when a `*string` helper whose last caller had already gone was found by hand, that
+// assumption was written down as a gap instead (decisions #371).
 //
-// **The rule.** A declaration is reachable when its name appears in a file other than the one that declares it,
-// or when a reachable declaration mentions it — a type in a live function's signature, a constant a live method
-// reads. Unreachable ones are reported. That second half is what keeps the check honest about types, which are
-// reached structurally and hardly ever by name: `store.SpeechProfile` is never written outside its package, but
-// `Active()` answers it, so it is not dead.
+// **The rule.** An exported declaration is reachable when its name appears in a file other than the one that
+// declares it, or when a reachable declaration mentions it — a type in a live function's signature, a constant a
+// live method reads. Unreachable ones are reported. That second half is what keeps the check honest about types,
+// which are reached structurally and hardly ever by name: `store.SpeechProfile` is never written outside its
+// package, but `Active()` answers it, so it is not dead.
+//
+// **The private half is narrower, on purpose.** A private *function* is reported when the module mentions its
+// name no more often than its own declaration does — nothing calls it, and it does not call itself. Functions
+// only: a method can be reached through an interface this module does not parse (a third party's), a type
+// through a value of it, a field through a tag or a selector that looks nothing like a call. Guessing about
+// those would report live code, which is the one thing a gate like this cannot afford.
 //
 // **Over-approximations, all in the safe direction.** The scan is module-wide and name-keyed rather than
 // package-keyed, because a mention cannot be resolved to a package without type-checking: a `New` used in one
@@ -62,13 +71,19 @@ var stdlibMethods = map[string]bool{
 // skipDirs are the directories that hold no product Go code or whose contents belong to something else.
 var skipDirs = map[string]bool{"node_modules": true, "dist": true, ".git": true, "testdata": true, "vendor": true}
 
+// runtimeCalled are the private functions the runtime calls by convention rather than any caller by name: `init`
+// in any package, `main` in package main. Naming them here is what keeps the private half of the rule from
+// reporting the one function a program starts with. (`Test*`, `Benchmark*` and `Example*` need no list: they
+// live in `_test.go` files, which the rule skips because the test runner is what calls those.)
+var runtimeCalled = map[string]bool{"init": true, "main": true}
+
 // declaration is one name declared at the top of a file: where it lives, whether it is exported, and every name its
 // own declaration mentions.
 //
 // Unexported ones are collected too, and they are what makes the reachability honest: `entryDeps` is never named
-// outside `derive.go`, but it is real code, and the exported type it answers is reachable through it. Assuming the
-// unexported half is used — `golangci-lint`'s `unused` is what says otherwise — is the only reading that does not
-// report a type for being answered by a private function.
+// outside `derive.go`, but it is real code, and the exported type it answers is reachable through it. They are
+// kept live while the exported half is being decided for that reason; a private *function* is then asked the
+// narrower question described in the header, and nothing else private is reported at all.
 type declaration struct {
 	name     string
 	file     string
@@ -79,6 +94,10 @@ type declaration struct {
 	// names they mention are reachable.
 	test bool
 	refs []string
+	// selfMentions is how often this declaration's own name appears inside it: once for the declaration, once
+	// more for every recursive call. Subtracting it from the module's count of the name is how a private function
+	// that only calls itself is still seen as dead.
+	selfMentions int
 }
 
 func main() {
@@ -107,33 +126,41 @@ func main() {
 	}
 
 	declared, dead := analyse(parsed)
-	exported := 0
+	exported, private := 0, 0
 	for _, entry := range declared {
-		if !entry.exported || entry.test {
+		if entry.test {
 			continue
 		}
-		exported++
+		if entry.exported {
+			exported++
+		} else if entry.kind == "func" && !entry.isMethod {
+			private++
+		} else {
+			continue
+		}
 		if *verbose {
 			fmt.Printf("looking at %s (%s) in %s\n", entry.name, entry.kind, entry.file)
 		}
 	}
 
 	if len(dead) == 0 {
-		fmt.Printf("deadcode check passed: %d exported declaration(s) in %s, every one reachable from another file\n", exported, moduleName())
+		fmt.Printf("deadcode check passed: %d exported declaration(s) and %d private function(s) in %s, every one reachable\n", exported, private, moduleName())
 		return
 	}
-	fmt.Printf("%d exported declaration(s) nothing outside their own file can reach:\n", len(dead))
+	fmt.Printf("%d declaration(s) nothing can reach:\n", len(dead))
 	for _, entry := range dead {
 		fmt.Printf("    %s  %s (%s)\n", strings.TrimPrefix(entry.file, "./"), entry.name, entry.kind)
 	}
-	fmt.Println("Delete them, unexport what only its own file needs, or give them a caller. A method an interface")
-	fmt.Println("calls by name is exempt automatically; one a standard-library interface calls by name belongs in")
-	fmt.Println("stdlibMethods in tools/deadcode/main.go.")
+	fmt.Println("An exported one is unreachable when no other file names it; a private function, when nothing but")
+	fmt.Println("its own declaration does. Delete them, unexport what only its own file needs, or give them a")
+	fmt.Println("caller. A method an interface calls by name is exempt automatically; one a standard-library")
+	fmt.Println("interface calls by name belongs in stdlibMethods in tools/deadcode/main.go.")
 	os.Exit(1)
 }
 
-// analyse decides what is unreachable: every exported declaration, and the ones nothing outside their own file can
-// reach. The file paths are the map's keys, so they are whatever the caller calls them.
+// analyse decides what is unreachable: every exported declaration that nothing outside its own file can reach,
+// and every private top-level function that nothing but its own declaration mentions. The file paths are the
+// map's keys, so they are whatever the caller calls them.
 func analyse(parsed map[string]*ast.File) (declared []declaration, dead []declaration) {
 	files := make([]string, 0, len(parsed))
 	for file := range parsed {
@@ -141,8 +168,10 @@ func analyse(parsed map[string]*ast.File) (declared []declaration, dead []declar
 	}
 	sort.Strings(files)
 
-	// Where each name is mentioned, which names an interface declares a method of, and every declaration.
-	mentions := map[string]map[string]bool{}
+	// Where each name is mentioned and how often, which names an interface declares a method of, and every
+	// declaration. Counting rather than noting: the private half of the rule below asks whether a name is written
+	// anywhere outside the declaration that introduced it, and one more mention is the whole answer to that.
+	mentions := map[string]map[string]int{}
 	interfaces := map[string]bool{}
 	declared = make([]declaration, 0, 4*len(files))
 	for _, file := range files {
@@ -150,9 +179,9 @@ func analyse(parsed map[string]*ast.File) (declared []declaration, dead []declar
 			switch typed := node.(type) {
 			case *ast.Ident:
 				if mentions[typed.Name] == nil {
-					mentions[typed.Name] = map[string]bool{}
+					mentions[typed.Name] = map[string]int{}
 				}
-				mentions[typed.Name][file] = true
+				mentions[typed.Name][file]++
 			case *ast.InterfaceType:
 				if typed.Methods == nil {
 					return true
@@ -219,11 +248,35 @@ func analyse(parsed map[string]*ast.File) (declared []declaration, dead []declar
 
 	dead = make([]declaration, 0)
 	for _, entry := range declared {
-		if entry.exported && !entry.test && !live[entry.name] {
-			dead = append(dead, entry)
+		if entry.test {
+			continue
 		}
+		if entry.exported {
+			if !live[entry.name] {
+				dead = append(dead, entry)
+			}
+			continue
+		}
+		// The private half: a top-level function, and nothing else. A function is reached by its name or not at
+		// all; a method may be reached through an interface this module does not parse (a third party's), a type
+		// through a value of it, a field through a tag. So the private half is asked the narrower question — is the
+		// name written anywhere outside the declaration that introduced it — and a private type, method, constant
+		// or variable stays out of the report rather than be guessed at.
+		if entry.kind != "func" || entry.isMethod || runtimeCalled[entry.name] || occurrences(mentions, entry.name) > entry.selfMentions {
+			continue
+		}
+		dead = append(dead, entry)
 	}
 	return declared, dead
+}
+
+// occurrences is how many times a name is written anywhere in the module, counting every file.
+func occurrences(mentions map[string]map[string]int, name string) int {
+	total := 0
+	for _, perFile := range mentions[name] {
+		total += perFile
+	}
+	return total
 }
 
 // declarationsOf lists the declarations of one file, each with the names it mentions.
@@ -231,7 +284,7 @@ func declarationsOf(file string, tree *ast.File) []declaration {
 	out := make([]declaration, 0, 16)
 	isTest := strings.HasSuffix(file, "_test.go")
 	add := func(name, kind string, node ast.Node, isMethod bool) {
-		out = append(out, declaration{name: name, file: file, kind: kind, isMethod: isMethod, exported: ast.IsExported(name), test: isTest, refs: namesIn(node)})
+		out = append(out, declaration{name: name, file: file, kind: kind, isMethod: isMethod, exported: ast.IsExported(name), test: isTest, refs: namesIn(node), selfMentions: selfMentionsOf(node, name)})
 	}
 	// A declaration is one spec, not the whole block: two constants in one `const (...)` are two declarations, and
 	// one of them being live must not keep the other alive.
@@ -274,6 +327,20 @@ func namesIn(node ast.Node) []string {
 	}
 	sort.Strings(out)
 	return out
+}
+
+// selfMentionsOf counts how often a declaration's own name appears inside it — once for the declaration itself,
+// once more for every recursive call. The private half of the rule subtracts this from the module's count of the
+// name, so a function whose only caller was deleted, and a function that only calls itself, are both reported.
+func selfMentionsOf(node ast.Node, name string) int {
+	count := 0
+	ast.Inspect(node, func(inner ast.Node) bool {
+		if ident, ok := inner.(*ast.Ident); ok && ident.Name == name {
+			count++
+		}
+		return true
+	})
+	return count
 }
 
 // goFiles is every .go file of the module, with paths relative to the current directory.

@@ -60,13 +60,18 @@ func helper() {}
 	if exported != 1 {
 		t.Errorf("counted %d exported declarations, want 1", exported)
 	}
-	if len(dead) != 1 || dead[0] != "Queue" {
-		t.Errorf("dead = %v, want [Queue]", dead)
+	// `used` is reported with it: the private half of the rule asks whether anything but the declaration names a
+	// function, and nothing calls this one. `helper` is not reported, because the private function beside it does
+	// — a caller in the same file is enough for a private name.
+	if len(dead) != 2 || dead[0] != "Queue" || dead[1] != "used" {
+		t.Errorf("dead = %v, want [Queue used]", dead)
 	}
 }
 
 // The caller may be anywhere: another file of the same package counts, which is why the rule is "outside its own
-// file" and not "outside its package".
+// file" and not "outside its package". `init` stands in for "a caller" because the runtime calls it, and that is
+// also the exemption the private half needs (`TestAPrivateFunctionCalledFromAnotherFileIsNot` pins the same rule
+// for a name that is called).
 func TestACallerInAnotherFileOfTheSamePackageCounts(t *testing.T) {
 	_, dead := analyseSource(t, map[string]string{
 		"a/a.go": `package a
@@ -75,12 +80,158 @@ func Used() {}
 `,
 		"a/b.go": `package a
 
-func caller() { Used() }
+func init() { Used() }
 `,
 	})
 
 	if len(dead) != 0 {
 		t.Errorf("dead = %v, want nothing", dead)
+	}
+}
+
+// The private half. A `*string` helper whose last caller had been deleted sat in `routes_runs.go` for a whole
+// release unnoticed, because the exported rule cannot see it — an unexported name is never written outside its
+// package, and that is exactly what makes it invisible to a reachability check built for exports.
+func TestAPrivateFunctionNothingCallsIsReported(t *testing.T) {
+	_, dead := analyseSource(t, map[string]string{
+		"a/a.go": `package a
+
+func deref(value *string) string {
+	if value == nil {
+		return ""
+	}
+	return *value
+}
+
+func Used() {}
+`,
+		"b/b.go": `package b
+
+import "x/a"
+
+var _ = a.Used
+`,
+	})
+
+	if len(dead) != 1 || dead[0] != "deref" {
+		t.Errorf("dead = %v, want [deref]", dead)
+	}
+}
+
+// A private function called from another file of its own package is used. Same package, different file: a name
+// only its own package can see is still reached from more than one place.
+func TestAPrivateFunctionCalledFromAnotherFileIsNotReported(t *testing.T) {
+	_, dead := analyseSource(t, map[string]string{
+		"a/a.go": `package a
+
+func helper() {}
+
+func Used() {}
+`,
+		"a/b.go": `package a
+
+func init() { helper(); Used() }
+`,
+	})
+
+	if len(dead) != 0 {
+		t.Errorf("dead = %v, want nothing — b.go calls helper", dead)
+	}
+}
+
+// A function that only calls itself is not being called. This is what counting occurrences and subtracting the
+// declaration's own is for: a boolean "mentioned anywhere in the file" would keep it alive.
+func TestAPrivateFunctionThatOnlyCallsItselfIsReported(t *testing.T) {
+	_, dead := analyseSource(t, map[string]string{
+		"a/a.go": `package a
+
+func retry(attempts int) {
+	if attempts > 0 {
+		retry(attempts - 1)
+	}
+}
+`,
+	})
+
+	if len(dead) != 1 || dead[0] != "retry" {
+		t.Errorf("dead = %v, want [retry]", dead)
+	}
+}
+
+// Only functions are reported on the private side. A method can be reached through an interface this program
+// cannot see (a third party's), a type through a value of it, a constant or a variable through code the scan
+// reads as a mention it cannot resolve. Reporting those would mean reporting live code sometimes, which is the
+// one failure a gate like this cannot have.
+func TestNothingPrivateButAFunctionIsReported(t *testing.T) {
+	_, dead := analyseSource(t, map[string]string{
+		"a/a.go": `package a
+
+type held struct{ Name string }
+
+const maxFrame = 4096
+
+var frameSize = maxFrame
+
+func (h *held) compact() string { return h.Name }
+
+func Used() *held { return nil }
+`,
+		"b/b.go": `package b
+
+import "x/a"
+
+var _ = a.Used
+`,
+	})
+
+	if len(dead) != 0 {
+		t.Errorf("dead = %v, want nothing — the private method, type, constant and variable are not asked about", dead)
+	}
+}
+
+// The runtime calls `init` by convention; no caller does, by name. `main` is on the same line for the same
+// reason, and a `Test*` in a `_test.go` file needs no list at all because test files are read as live.
+func TestInitIsNotReported(t *testing.T) {
+	_, dead := analyseSource(t, map[string]string{
+		"a/a.go": `package a
+
+func init() { register() }
+
+func register() {}
+
+func Used() {}
+`,
+		"b/b.go": `package b
+
+import "x/a"
+
+var _ = a.Used
+`,
+	})
+
+	if len(dead) != 0 {
+		t.Errorf("dead = %v, want nothing — the runtime calls init, and init calls register", dead)
+	}
+}
+
+// A private function whose only caller is a test is driven, not dead: the test runner is what calls it, and the
+// test's mention counts the same as a production one.
+func TestAPrivateFunctionDrivenByATestIsNotReported(t *testing.T) {
+	_, dead := analyseSource(t, map[string]string{
+		"a/a.go": `package a
+
+func parse(line string) string { return line }
+`,
+		"a/a_test.go": `package a
+
+import "testing"
+
+func TestParse(t *testing.T) { _ = parse("x") }
+`,
+	})
+
+	if len(dead) != 0 {
+		t.Errorf("dead = %v, want nothing — the test drives parse", dead)
 	}
 }
 

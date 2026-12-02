@@ -7754,8 +7754,9 @@ is the whole design: a type is reached structurally, so `store.SpeechProfile` �
 but `Active()`'s answer — is not reported, and `agent.MaxFrameSize`, read only by the code beside it, is not
 either. Roots are: a name another file mentions, a method any interface declares (including anonymous ones written
 at a call site, plus a short list of the standard library's — `Error`, `MarshalJSON`, `ServeHTTP`…), a test, and
-everything a *private* declaration mentions, because `golangci-lint`'s `unused` is what says the private half is
-used.
+everything a *private* declaration mentions, because a private helper is real code even though no other file can
+name it. The private half was left to `golangci-lint`'s `unused`, which no gate here runs; #371 put it in this
+program instead.
 
 It over-approximates on purpose and the report is therefore always real: the scan is name-keyed rather than
 package-keyed (resolving a mention to a package needs type-checking, so one `New` keeps every `New` alive), any
@@ -13078,3 +13079,43 @@ re-read was done against.
 `frontend/src/pages/canvas/hooks/node-editor-deps.ts` (its comment, not its type), `docs/known-issues.md`.
 Follows #366 (a grid scaled as a whole) and #359 (a card is the shape of the picture inside it): the shape
 was settled by those; this settles where that shape is put.
+
+## 371. The dead-code gate sees a private function nothing calls
+
+**Decision** `tools/deadcode` reports two things instead of one: an exported declaration no other file can reach,
+the rule it has always had, and a private top-level function the module mentions no more often than its own
+declaration does. Counting occurrences per file instead of noting them, and subtracting the ones inside the
+declaration itself (`selfMentions`), is what makes the second rule possible: a function whose only caller was
+deleted is reported, one that only calls itself is reported, and one called from anywhere else — another file of
+its own package, a test — is not. `init` and `main` are exempt by name, since the runtime calls them. Nothing
+private but a function is reported: a method may be reached through an interface this program cannot parse (a
+third party's), a type through a value of it, a constant or a variable through a mention the scan cannot
+resolve.
+
+**Why** #253 left the private half to `golangci-lint`'s `unused`. Nothing in this repository runs it: `make
+check` is gofmt, vet, the tests and this program, and the Makefile's comment claimed a coverage no gate
+provided. The gap was not theoretical — a `func deref(*string) string` in `routes_runs.go` outlived its last
+caller unnoticed, and `staticcheck -checks U1000`, run by hand while working on #370, was the only thing that
+saw it. Deleting that helper is the small half of the fix; the other half is that the next leftover like it is
+caught by the gate rather than by an audit. Running a linter as part of `check` was the alternative, and is
+rejected: `check` is deliberately build-only — no C toolchain, no binary beyond the Go toolchain — and a step
+that skips itself when the binary is missing is not a gate.
+
+**Cost** One more rule, and a rule that has to know what a declaration mentions about itself. It is name-keyed
+like the exported rule, so a private `parse` in one package is kept alive by another package's `parse`: misses,
+not false alarms, which is the direction this tool has always chosen. Two fixture tests that used a dangling
+private function as scenery now report it — correctly — and their expectations were corrected rather than the
+rule softened to keep them green.
+
+**Tested** `tools/deadcode/main_test.go`: the `deref` shape is reported; a private function called from another
+file of its package is not; one that only calls itself is; nothing but a function is reported on the private
+side, with a method, a type, a constant and a variable all left alone; `init` is exempt and what it calls stays
+reachable; a private function whose only caller is a test is live. `go run ./tools/deadcode` on the tree: 517
+exported declarations and 351 private functions, every one reachable — and with `func unusedProbe()` appended to
+`routes_runs.go` it exits 1 naming that file and that name, which is the proof the rule is not vacuous; the
+plant was then removed. `make check` passes (gofmt, vet, the Go tests, this gate) and `staticcheck -checks
+U1000` says nothing about the tree.
+
+**Where** `tools/deadcode/main.go` (`mentions` counts, `selfMentions`, `runtimeCalled`, the private branch of
+`analyse`, the message), `tools/deadcode/main_test.go`, `Makefile` (`deadcode`'s comment), `docs/decisions.md`
+(#253's sentence about `golangci-lint` is corrected to say what runs).

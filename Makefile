@@ -73,10 +73,10 @@ test: ## Run the test suite
 # The race detector needs cgo, so this target re-enables it for the test binary
 # only. The shipped server stays CGO_ENABLED=0 and fully static.
 # The Go half of frontend/scripts/check-exports.cjs: an exported identifier nothing outside its own file can
-# reach. `go vet` does not look at reachability, and golangci-lint's `unused` only sees unexported names, so
-# without this a function whose last caller a refactor removed stays behind, still compiling and still claiming a
-# capability.
-deadcode: ## Fail if an exported Go identifier is reachable only from its own file
+# reach, and a private function nothing but its own declaration mentions. `go vet` does not look at reachability,
+# and no gate here runs a linter that would, so without this a function whose last caller a refactor removed
+# stays behind, still compiling and still claiming a capability.
+deadcode: ## Fail if a Go identifier is reachable only from its own file (exported) or its own body (private)
 	@$(GO) run ./tools/deadcode
 
 test-race: ## Run the test suite with the race detector (needs a C toolchain)
