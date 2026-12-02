@@ -13014,3 +13014,47 @@ questions in an open canvas tab are the half still worth watching.
 `internal/agent/args_test.go`, `frontend/scripts/check-comment-names.cjs`, `docs/server.md`. Follows #183's
 and #185's reasoning about where a rule can live, and drops their delivery mechanism: the argument was about
 the *kind* of place, not about `--system`.
+
+## 370. Every card a tool makes is placed clear of the cards that are there
+
+**Decision** One place answers "where does this new card go": `canvas-node-placement.ts`. It takes the size of
+the card being placed, the corner the caller wants, and everything that is already on the canvas — including
+the cards the same call is laying down — and steps straight down, one card-height plus a 24 px gap at a time,
+until nothing is covered. The source a card was made from is never an obstacle, and that is the helper's rule
+rather than something each caller has to remember. A card derived from another is placed beside it
+(`placeBeside`), a frame out of a film centred on that film's row (`placeBesideCentred`), the second half of a
+pair below it (`placeBelow`); a grid is placed as the one box its whole set occupies, and its pieces hang off
+that corner in the order the cut lines drew them. Every call site computes its own placement inside
+`setNodes((prev) => …)`, where the current nodes already are — so no editor had to be handed a reader for the
+graph, which `node-editor-deps.ts` has kept them without on purpose.
+
+**Why** The known-issues entry that this one closes. A crop, a split, a mask pair, an outpaint, a MOSS
+layout, an upscale and a re-render each put their child at `source.x + source.width + 96, source.y` and asked
+nothing: with anything sitting to the right of the source, the new card landed on top of it. The frame capture and the clip join did ask, and
+stepped down until clear — the canvas already owned the answer, in two copies of the same rectangle test, and
+did not use it for the seven tools that never did. The split was the worst case because it makes the most
+cards at once, and an uneven cut is worse than an even one: the grid is scaled as a whole (#366), so a
+lopsided split is wider than the even grid the same code used to draw. Placing the grid as one box also fixes
+what placing card-by-card would not — a piece landing on its own row-mate.
+
+**Cost** A derived card can now land further down the canvas than the row it was cut from, which is a bigger
+surprise than the overlap it replaces only when the canvas is busy at that spot; the anchor (beside, centred,
+below) is deliberately still the caller's, because that is the part that knows what the card is for. Paste and
+duplicate keep their own placement — a pasted selection is a copy of a layout the user arranged, and moving it
+elsewhere would be worse than the overlap. Nothing is remembered between calls: two crops of the same picture
+asked in succession are placed by the state at the moment each one commits.
+
+**Tested** `frontend/tests/canvas-node-placement.test.ts` — nine cases, arithmetic written out: an empty spot
+is taken as asked; a card is stepped over, one height-plus-gap per step, including a stack of three; the source
+never pushes its own child away; the centred and below variants honour the same scan; and the list a call is
+building counts as occupied, which is the grid case. `npm run check` and the suite pass — 720 tests, nine of
+them new. The entries that stay in known-issues were re-read against this tree
+rather than trusted: `workflows/video-rife.json` still wires `"audio": ["1", 2]`, `SpawnOptions.args()` still
+passes no `--tool-confirm`, and `MainModels.Set`/`SetForWorkflow` still have no caller outside their tests; the
+entry this one closes leaves the file, and the file's "last verified" marker moves to `6749f33`, the commit the
+re-read was done against.
+
+**Where** `frontend/src/lib/canvas/canvas-node-placement.ts`,
+`frontend/src/pages/canvas/hooks/use-image-editors.ts`, `frontend/src/pages/canvas/project.tsx`,
+`docs/known-issues.md`. Follows #366 (a grid scaled as a whole) and #359 (a card is the shape of the picture
+inside it): the shape was settled by those; this settles where that shape is put.

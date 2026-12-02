@@ -579,13 +579,6 @@ func appendStrings(existing any, value string) []string {
 	return append(current, value)
 }
 
-func deref(value *string) string {
-	if value == nil {
-		return ""
-	}
-	return *value
-}
-
 // filesResult maps every artifact of a run; an image request with count > 1 returns several.
 func filesResult(object string, result *generate.RunResult) (*task.Result, error) {
 	if result == nil || len(result.Files) == 0 {

@@ -23,6 +23,7 @@ import { nanoid } from "nanoid";
 import { type CanvasBackgroundMode } from "@/lib/canvas-theme";
 import { useCanvasTheme } from "@/lib/canvas/use-canvas-theme";
 import { fitBox } from "@/lib/canvas/canvas-node-size";
+import { placeBesideCentred } from "@/lib/canvas/canvas-node-placement";
 import { VIDEO_NODE_MAX_HEIGHT, VIDEO_NODE_MAX_WIDTH, applyGeneratedVideo } from "@/lib/canvas/canvas-generated-video";
 import { NODE_STATUS_ERROR, NODE_STATUS_IDLE, NODE_STATUS_LOADING, NODE_STATUS_SUCCESS } from "@/lib/canvas/canvas-node-status";
 import { useContentIngress } from "@/pages/canvas/hooks/use-content-ingress";
@@ -1998,13 +1999,9 @@ function InfiniteCanvasPage() {
                 const image = await uploadImage(await captureVideoFrame(source, position, video?.currentTime || 0));
                 const size = fitBox({ width: image.width, height: image.height }, { width: VIDEO_NODE_MAX_WIDTH, height: VIDEO_NODE_MAX_HEIGHT });
                 const id = nanoid();
-                const x = node.position.x + node.width + 96;
-                let y = node.position.y + node.height / 2 - size.height / 2;
                 // Clear of everything already on the canvas, and of the frames this same call is placing.
-                while ([...nodesRef.current, ...children].some((item) => item.id !== node.id && item.position.x < x + size.width && item.position.x + item.width > x && item.position.y < y + size.height && item.position.y + item.height > y)) {
-                    y += size.height + 24;
-                }
-                children.push({ id, type: CanvasNodeType.Image, position: { x, y }, ...size, metadata: imageMetadata(image) });
+                const corner = placeBesideCentred(node, size, [...nodesRef.current, ...children]);
+                children.push({ id, type: CanvasNodeType.Image, position: corner, ...size, metadata: imageMetadata(image) });
                 taken.push({ nodeId: id, frame: position, width: image.width, height: image.height });
             }
         } catch {
@@ -2061,12 +2058,8 @@ function InfiniteCanvasPage() {
                 const height = joined.file.height || last.height;
                 const size = fitBox({ width, height }, { width: VIDEO_NODE_MAX_WIDTH, height: VIDEO_NODE_MAX_HEIGHT });
                 const id = nanoid();
-                const x = last.position.x + last.width + 96;
-                let y = last.position.y + last.height / 2 - size.height / 2;
-                while (nodesRef.current.some((item) => item.id !== last.id && item.position.x < x + size.width && item.position.x + item.width > x && item.position.y < y + size.height && item.position.y + item.height > y)) {
-                    y += size.height + 24;
-                }
-                const child: CanvasNodeData = { id, type: CanvasNodeType.Video, position: { x, y }, ...size, metadata: videoMetadata(joined.file) };
+                const position = placeBesideCentred(last, size, nodesRef.current);
+                const child: CanvasNodeData = { id, type: CanvasNodeType.Video, position, ...size, metadata: videoMetadata(joined.file) };
                 flushSync(() => {
                     setNodes((prev) => [...prev, child]);
                     setConnections((prev) => [...prev, ...clips.map((node) => ({ id: nanoid(), fromNodeId: node!.id, toNodeId: id }))]);

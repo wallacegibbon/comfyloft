@@ -8,6 +8,7 @@ import { uploadImage } from "@/services/image-storage";
 import { useConfigStore, useEffectiveConfig } from "@/stores/use-config-store";
 import { cropDataUrl, splitDataUrl } from "@/lib/canvas/canvas-image-data";
 import { fitBox, nodeShape, splitGridBoxes } from "@/lib/canvas/canvas-node-size";
+import { placeBelow, placeBeside } from "@/lib/canvas/canvas-node-placement";
 import { planRunShape, runAskOf } from "@/lib/canvas/run-shape";
 import { CanvasNodeType, type CanvasNodeData } from "@/types/canvas";
 import type { CanvasImageCropRect } from "@/components/canvas/canvas-node-crop-dialog";
@@ -48,17 +49,19 @@ export function useImageEditors(deps: NodeEditorDeps) {
             // came from, which is the rule every derived card follows (#359).
             const size = fitBox({ width: image.width, height: image.height }, { width: node.width, height: node.height });
             const childId = nanoid();
-            const child: CanvasNodeData = {
-                id: childId,
-                type: CanvasNodeType.Image,
-                position: { x: node.position.x + node.width + 96, y: node.position.y },
-                width: size.width,
-                height: size.height,
-                // No prompt: a crop answered nothing. Copying the source's words here made the node look
-                // like a run that could be asked again, which a browser-side crop can never be (#297).
-                metadata: imageMetadata(image),
-            };
-            setNodes((prev) => [...prev, child]);
+            setNodes((prev) => [
+                ...prev,
+                {
+                    id: childId,
+                    type: CanvasNodeType.Image,
+                    position: placeBeside(node, size, prev),
+                    width: size.width,
+                    height: size.height,
+                    // No prompt: a crop answered nothing. Copying the source's words here made the node look
+                    // like a run that could be asked again, which a browser-side crop can never be (#297).
+                    metadata: imageMetadata(image),
+                },
+            ]);
             setConnections((prev) => [...prev, { id: nanoid(), fromNodeId: node.id, toNodeId: childId }]);
             setSelectedNodeIds(new Set([childId]));
             setDialogNodeId(childId);
@@ -87,23 +90,31 @@ export function useImageEditors(deps: NodeEditorDeps) {
             // A column is as wide as the pictures in it, so the offset of a card is the sum of the columns to
             // its left — the composition the cut lines drew, one card at a time.
             const offsetOf = (sizes: number[], index: number) => sizes.slice(0, index).reduce((total, size) => total + size, 0) + index * gap;
-            const startX = node.position.x + node.width + 96;
-            const startY = node.position.y;
             const childNodes = uploaded.map((image, index) => {
-                const piece = pieces[index]!;
                 const box = grid.boxes[index]!;
-                const id = nanoid();
                 return {
-                    id,
+                    id: nanoid(),
                     type: CanvasNodeType.Image,
-                    position: { x: startX + offsetOf(grid.columnWidths, piece.column), y: startY + offsetOf(grid.rowHeights, piece.row) },
                     width: box.width,
                     height: box.height,
                     // Likewise no prompt: a piece of a picture was not generated either (#297).
                     metadata: imageMetadata(image),
-                } satisfies CanvasNodeData;
+                };
             });
-            setNodes((prev) => [...prev, ...childNodes]);
+            setNodes((prev) => {
+                // The grid as a whole is placed beside the card it was cut from, clear of the canvas, and the
+                // cards hang off that corner in the order the cuts made them. Placed card by card instead, a
+                // lopsided cut would drop one piece onto another of its own set (#370).
+                const whole = { width: grid.columnWidths.reduce((total, width) => total + width, 0) + gap * (grid.columnWidths.length - 1), height: grid.rowHeights.reduce((total, height) => total + height, 0) + gap * (grid.rowHeights.length - 1) };
+                const origin = placeBeside(node, whole, prev);
+                return [
+                    ...prev,
+                    ...childNodes.map((piece, index) => ({
+                        ...piece,
+                        position: { x: origin.x + offsetOf(grid.columnWidths, pieces[index]!.column), y: origin.y + offsetOf(grid.rowHeights, pieces[index]!.row) },
+                    })),
+                ];
+            });
             setConnections((prev) => [...prev, ...childNodes.map((child) => ({ id: nanoid(), fromNodeId: node.id, toNodeId: child.id }))]);
             setSelectedNodeIds(new Set(childNodes.map((child) => child.id)));
             setSelectedConnectionId(null);
@@ -160,23 +171,26 @@ export function useImageEditors(deps: NodeEditorDeps) {
             // changed that (#359). The mask is the same canvas with marks on it, so it matches the result.
             const childBox = fitBox(planRunShape(generationConfig, CanvasNodeType.Image, runAskOf(generationMetadata, generationConfig), nodeShape(node)).shape || nodeShape(node), { width: node.width, height: node.height });
             const maskBox = fitBox(nodeShape(node), { width: node.width, height: node.height });
-            setNodes((prev) => [
-                ...prev,
-                {
+            setNodes((prev) => {
+                // The mask below, the result beside — and each of them clear of what is already on the canvas,
+                // and of the other one. They are a pair, but two cards stacked on something else is still a
+                // mess the user has to untangle (#370).
+                const maskCard = {
                     id: maskNodeId,
                     type: CanvasNodeType.Image,
-                    position: { x: node.position.x, y: node.position.y + node.height + 96 },
+                    position: placeBelow(node, maskBox, prev),
                     ...maskBox,
                     metadata: { ...imageMetadata(drawnMask), ...maskBinding },
-                },
-                {
+                };
+                const resultCard = {
                     id: childId,
                     type: CanvasNodeType.Image,
-                    position: { x: node.position.x + node.width + 96, y: node.position.y },
+                    position: placeBeside(node, childBox, [...prev, maskCard]),
                     ...childBox,
                     metadata: childMetadata,
-                },
-            ]);
+                };
+                return [...prev, maskCard, resultCard];
+            });
             setConnections((prev) => [...prev, { id: nanoid(), fromNodeId: node.id, toNodeId: childId }, { id: nanoid(), fromNodeId: maskNodeId, toNodeId: childId }]);
             setSelectedNodeIds(new Set([childId]));
             setSelectedConnectionId(null);
@@ -239,7 +253,7 @@ export function useImageEditors(deps: NodeEditorDeps) {
                 {
                     id: childId,
                     type: CanvasNodeType.Image,
-                    position: { x: node.position.x + node.width + 96, y: node.position.y },
+                    position: placeBeside(node, askedBox, prev),
                     ...askedBox,
                     metadata: { prompt: payload.prompt, status: NODE_STATUS_LOADING, ...generationMetadata },
                 },
@@ -291,7 +305,7 @@ export function useImageEditors(deps: NodeEditorDeps) {
                 {
                     id: childId,
                     type: CanvasNodeType.Image,
-                    position: { x: node.position.x + node.width + 96, y: node.position.y },
+                    position: placeBeside(node, askedBox, prev),
                     ...askedBox,
                     metadata: { prompt: payload.summary, status: NODE_STATUS_LOADING, layout: payload, ...generationMetadata },
                 },
@@ -337,7 +351,7 @@ export function useImageEditors(deps: NodeEditorDeps) {
                 {
                     id: childId,
                     type: CanvasNodeType.Image,
-                    position: { x: node.position.x + node.width + 96, y: node.position.y },
+                    position: placeBeside(node, size, prev),
                     ...size,
                     metadata: { ...step, status: NODE_STATUS_IDLE },
                 },
@@ -389,7 +403,7 @@ export function useImageEditors(deps: NodeEditorDeps) {
                     id: childId,
                     type: CanvasNodeType.Image,
                     title,
-                    position: { x: node.position.x + node.width + 96, y: node.position.y },
+                    position: placeBeside(node, size, prev),
                     ...size,
                     metadata: { prompt, status: NODE_STATUS_LOADING, ...generationMetadata },
                 },
