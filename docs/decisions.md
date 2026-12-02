@@ -13029,13 +13029,16 @@ that corner in the order the cut lines drew them. Every call site computes its o
 graph, which `node-editor-deps.ts` has kept them without on purpose.
 
 **Why** The known-issues entry that this one closes. A crop, a split, a mask pair, an outpaint, a MOSS
-layout, an upscale and a re-render each put their child at `source.x + source.width + 96, source.y` and asked
-nothing: with anything sitting to the right of the source, the new card landed on top of it. The frame capture and the clip join did ask, and
-stepped down until clear — the canvas already owned the answer, in two copies of the same rectangle test, and
-did not use it for the seven tools that never did. The split was the worst case because it makes the most
-cards at once, and an uneven cut is worse than an even one: the grid is scaled as a whole (#366), so a
-lopsided split is wider than the even grid the same code used to draw. Placing the grid as one box also fixes
-what placing card-by-card would not — a piece landing on its own row-mate.
+layout, an upscale, a re-render and an interpolation each put their child at
+`source.x + source.width + 96, source.y` and asked nothing: with anything sitting to the right of the source,
+the new card landed on top of it. The frame capture and the clip join did ask, and stepped down until clear —
+the canvas already owned the answer, in two copies of the same rectangle test, and did not use it for the eight
+tools that never did. The split was the worst case because it makes the most cards at once, and an uneven cut
+is worse than an even one: the grid is scaled as a whole (#366), so a lopsided split is wider than the even
+grid the same code used to draw. Placing the grid as one box also fixes what placing card-by-card would not —
+a piece landing on its own row-mate. The interpolation was missed in the first pass and found by grepping the
+shape (`position: { x: … + width + 96`) instead of the files — which is how a sweep for this class should
+start: the defect is a repeated expression, not a repeated file.
 
 **Cost** A derived card can now land further down the canvas than the row it was cut from, which is a bigger
 surprise than the overlap it replaces only when the canvas is busy at that spot; the anchor (beside, centred,
@@ -13048,13 +13051,30 @@ asked in succession are placed by the state at the moment each one commits.
 is taken as asked; a card is stepped over, one height-plus-gap per step, including a stack of three; the source
 never pushes its own child away; the centred and below variants honour the same scan; and the list a call is
 building counts as occupied, which is the grid case. `npm run check` and the suite pass — 720 tests, nine of
-them new. The entries that stay in known-issues were re-read against this tree
-rather than trusted: `workflows/video-rife.json` still wires `"audio": ["1", 2]`, `SpawnOptions.args()` still
+them new. **No test drives a call site**, and that is stated rather than glossed: the repo has no harness that
+renders React (no `@testing-library` in `frontend/package.json`, no `createRoot` in `frontend/tests/`), so the
+wiring — a placement computed inside `setNodes((prev) => …)` — rests on `tsc` and on reading the eleven call
+sites (eight in `use-image-editors.ts`, one in `use-video-editors.ts`, two in `project.tsx`). It does not need
+the graph handed to it: the two calls in `project.tsx` place from `nodesRef.current`, and every one of the
+editor calls already used `prev` for the list it was appending to. What that changes for
+`hooks/node-editor-deps.ts` is only its doc comment, which said an editor never reads the graph; it now reads
+it through the setter it was already calling, at the moment React commits — which is still not a second copy of
+the state, and the type still hands out setters only. The call sites were then driven by hand in the running
+app (the browser skill, a scratch canvas, deleted afterwards): a crop's card took the free corner beside its
+source at `source.x + width + 96`; splitting a card whose right side was occupied by that crop laid its whole
+2×2 grid out at (1546, 1087) — the anchor's own row was free until the crop card covered it, and the grid
+stepped one whole-box height (656) plus the 24 px gap down — where the code before this entry would have
+drawn it at (1546, 407), on top of that card. Read back from `GET /api/canvases/{id}`, not from the page's
+DOM, which does not render cards outside the viewport. The entries that stay in known-issues were re-read
+against this tree rather than trusted: `workflows/video-rife.json` still wires `"audio": ["1", 2]`,
+`SpawnOptions.args()` still
 passes no `--tool-confirm`, and `MainModels.Set`/`SetForWorkflow` still have no caller outside their tests; the
 entry this one closes leaves the file, and the file's "last verified" marker moves to `6749f33`, the commit the
 re-read was done against.
 
 **Where** `frontend/src/lib/canvas/canvas-node-placement.ts`,
-`frontend/src/pages/canvas/hooks/use-image-editors.ts`, `frontend/src/pages/canvas/project.tsx`,
-`docs/known-issues.md`. Follows #366 (a grid scaled as a whole) and #359 (a card is the shape of the picture
-inside it): the shape was settled by those; this settles where that shape is put.
+`frontend/src/pages/canvas/hooks/use-image-editors.ts`,
+`frontend/src/pages/canvas/hooks/use-video-editors.ts`, `frontend/src/pages/canvas/project.tsx`,
+`frontend/src/pages/canvas/hooks/node-editor-deps.ts` (its comment, not its type), `docs/known-issues.md`.
+Follows #366 (a grid scaled as a whole) and #359 (a card is the shape of the picture inside it): the shape
+was settled by those; this settles where that shape is put.

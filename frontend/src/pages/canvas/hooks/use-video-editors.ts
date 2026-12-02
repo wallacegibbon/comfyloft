@@ -4,6 +4,7 @@ import { nanoid } from "nanoid";
 
 import { useEffectiveConfig } from "@/stores/use-config-store";
 import { fitBox, nodeShape } from "@/lib/canvas/canvas-node-size";
+import { placeBeside } from "@/lib/canvas/canvas-node-placement";
 import { planRunShape, runAskOf } from "@/lib/canvas/run-shape";
 import { VIDEO_INTERPOLATE_WORKFLOW } from "@/lib/canvas/tool-workflows";
 import { VIDEO_NODE_MAX_HEIGHT, VIDEO_NODE_MAX_WIDTH } from "@/lib/canvas/canvas-generated-video";
@@ -48,7 +49,7 @@ export function useVideoEditors(deps: NodeEditorDeps) {
                     type: CanvasNodeType.Video,
                     title: t("canvas.nodeToolbar.interpolateTitle"),
                     titleKey: "canvas.nodeToolbar.interpolateTitle",
-                    position: { x: node.position.x + node.width + 96, y: node.position.y },
+                    position: placeBeside(node, size, prev),
                     width: size.width,
                     height: size.height,
                     metadata: { ...step, status: NODE_STATUS_IDLE },
