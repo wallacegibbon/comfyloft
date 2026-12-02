@@ -166,98 +166,138 @@ func TestMCPHandshakeIsEnoughToDiscoverTheTools(t *testing.T) {
 	}
 }
 
-// TestAgentSpawnCarriesTheCanvasRule: the rule that chooses between the tools travels in the agent's
-// system prompt, because a tool description explains one tool and a skill has to be read before it can
-// help. It is set on every spawn, canvas panel and node panel alike. The last rule is #203: a prompt is
-// said once, in the box or in a connected text node, and the agent may not write both — the panel stopped
-// copying the connected text into the box in #185, and `create_node` still let the agent do it.
+// TestCanvasRulesReachTheModelWhereItReadsThem: every rule the canvas teaches is checked in the place the
+// model is given it. A rule about *choosing* between tools is served on `initialize`, because that is the
+// text a client puts where its system prompt goes and the model has it before it reaches for anything; a
+// rule about one tool is stated in that tool's description or argument schema, where the temptation to
+// break it actually arrives (#369). Either way, one phrase per rule: a rule that loses its sentence is a
+// behaviour that quietly goes back to being decided by the model's taste (#281, #282, #286).
 //
-// One phrase per rule, in the order the prompt states them: a paragraph that loses its rule is a behaviour
-// that quietly goes back to being decided by the model's taste (#281, #282, #286).
-func TestAgentSpawnCarriesTheCanvasRule(t *testing.T) {
-	server := newTestServer(t, newFakeComfy(t))
+// The last check is the channel, not the policy. AlayaCore appends `instructions` to its own prompt after
+// cutting it at 4 KiB and marking the cut "… (truncated)" — so an over-long text is a set of rules that
+// silently stops existing. Anything new that concerns one tool belongs in that tool's description.
+func TestCanvasRulesReachTheModelWhereItReadsThem(t *testing.T) {
+	_, server, _ := startMCPServer(t)
 
-	system := strings.Join(server.agentOptions().System, "\n")
-	wants := []string{
-		"Your tools are the canvas_* tools",
-		"Prefer a connection to a copy",
-		"copy content only when the user asked for a separate copy",
-		// #286: candidates are one card the pictures share, pressed one by one.
-		"several pictures of the same thing to choose from",
-		"leave their own prompts empty",
-		"press each one with canvas_generate",
-		"press only after the canvas has answered your connections",
-		"another candidate is a new node",
-		// #286: layout is checked against the sizes, not guessed.
-		"read the card sizes list_nodes reports",
-		"not on top of each other",
-		// #290: a group is structure the user owns, and membership is not geometry.
-		"A group is a container, not a picture",
-		"Grouping is the user's tidying",
-		"never from where the cards are",
-		// #286: asking about a node is answered by moving the user's view to it.
-		"Naming a node is not showing it",
-		"name it with an @ in front",
-		"the id the tools answer with",
-		// The panel draws Markdown and no HTML: a model that dresses an @id in a tag shows the tag.
-		"not dressed in a tag",
-		"the panel draws no HTML",
-		"the viewport is the user's",
+	_, answer := mcpCall(t, server, "whatever", map[string]any{
+		"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": map[string]any{},
+	})
+	instructions, ok := resultOf(t, answer)["instructions"].(string)
+	if !ok || instructions == "" {
+		t.Fatalf("initialize does not describe the canvas: %v", resultOf(t, answer))
+	}
+
+	_, answer = mcpCall(t, server, "whatever", map[string]any{"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
+	tools, ok := resultOf(t, answer)["tools"].([]any)
+	if !ok || len(tools) == 0 {
+		t.Fatalf("tools/list = %v, want at least one tool", answer)
+	}
+	// What the model is handed about one tool: its description and its argument descriptions. The schema is
+	// re-encoded without HTML escaping so the text is compared as it was written.
+	seen := map[string]string{"instructions": instructions}
+	for _, entry := range tools {
+		tool := entry.(map[string]any)
+		var schema bytes.Buffer
+		encoder := json.NewEncoder(&schema)
+		encoder.SetEscapeHTML(false)
+		if err := encoder.Encode(tool["inputSchema"]); err != nil {
+			t.Fatalf("inputSchema of %v: %v", tool["name"], err)
+		}
+		seen[tool["name"].(string)] = tool["description"].(string) + "\n" + schema.String()
+	}
+
+	rules := []struct{ where, phrase string }{
+		// The rules between tools: which to reach for, and what a turn looks like.
+		{"instructions", "Your tools are the canvas_* tools"},
+		{"instructions", "Prefer a connection to a copy"},
+		{"instructions", "copy content only when the user asked for a separate copy"},
 		// #203: said once, in the box or in the card.
-		"leave that node's own prompt empty",
-		"only that node needs them",
-		"carries nothing",
-		"canvas_set_text",
-		"canvas_read_text",
-		"canvas_read_prompt",
-		// The shape of a run and which run it is are one call, and it is checked against what the workflow publishes.
-		"canvas_set_node",
-		"canvas_read_node reads it back",
-		// The model is still the one change that alters what the picture is, and that rule is now said in words
-		// rather than carried by a tool of its own.
-		"change the model when the user asks for that model",
-		// The one read that costs real context has a name of its own, so the cheap ones stay cheap.
-		"canvas_read_media",
-		// #312: the model list is data, and the prompt only says where to ask.
-		"canvas_list_models",
-		// #323/#324: a longer clip is a chain of clips, and joining them is not a run.
-		"canvas_capture_frame",
-		"the first frame of the next clip",
-		"canvas_join_clips",
-		"in the order you name",
+		{"instructions", "leave that node's own prompt empty"},
+		{"instructions", "only that node needs them"},
+		{"instructions", "A wire carries what a node holds"},
+		{"instructions", "carries nothing"},
+		// #286: candidates are one card the pictures share, pressed one by one.
+		{"instructions", "several pictures of the same thing to choose from"},
+		{"instructions", "leave their own prompts empty"},
+		{"instructions", "press each one with canvas_generate"},
+		{"instructions", "press only after the canvas has answered your connections"},
+		{"instructions", "another candidate is a new node"},
+		// #286: layout is checked against the sizes, not guessed.
+		{"instructions", "read the card sizes list_nodes reports"},
+		{"instructions", "not on top of each other"},
+		// #290: a group is structure the user owns.
+		{"instructions", "Grouping is the user's tidying"},
+		// #286: asking about a node is answered by moving the user's view to it, and named in plain text —
+		// the panel draws Markdown and no HTML, so a tag reaches the user as its own text.
+		{"instructions", "name it with an @ in front"},
+		{"instructions", "the id the tools answer with"},
+		{"instructions", "not dressed in a tag"},
+		{"instructions", "the panel draws no HTML"},
+		{"instructions", "Naming a node is not showing it"},
+		{"instructions", "the viewport is the user's"},
+		// #323/#324: a longer clip is a chain of clips, and one frame at a time.
+		{"instructions", "canvas_capture_frame"},
+		{"instructions", "the next clip's first frame"},
+		{"instructions", "canvas_join_clips"},
+		{"instructions", "in the order you name"},
 		// #326: a run reports back on its own, so waiting for it or polling it is the wrong thing to do with
 		// a turn. It was in `generate`'s description and answer, which is where a rule about working goes to
 		// be forgotten: the temptation arrives after the call, when the description has been read and gone.
-		"Pressing is not waiting",
-		"finished, failed or cancelled",
-		"Do not wait for it and do not poll the node",
+		{"instructions", "Pressing is not waiting"},
+		{"instructions", "finished, failed or cancelled"},
+		{"instructions", "Do not wait for it and do not poll the node"},
 		// #310: a run the agent started can be ended, and that is what makes pressing safe.
-		"canvas_stop_node",
-		"Press nothing you cannot stop",
+		{"instructions", "canvas_stop_node"},
+		{"instructions", "Press nothing you cannot stop"},
 		// #327: a delete is a move into the canvas's trash, so it is neither permanent nor something to avoid.
-		"Deleting is a move, not a loss",
-		"canvas_restore_node",
-		"a mistake of yours is one call away from being undone",
+		{"instructions", "Deleting is a move, not a loss"},
+		{"instructions", "canvas_restore_node"},
+		{"instructions", "a mistake of yours is one call away from being undone"},
+
+		// The rules about one tool, in that tool's own words.
+		// #290: membership is a line list_nodes states, never where the cards stand.
+		{"list_nodes", "positions never answer that question"},
+		// The mechanism, not just the policy: `connect` says what a text connection does, because that is
+		// the fact the agent got wrong — it took the connection as a reason the box did not matter — and it
+		// carries one worked example of each order, because the table used to describe only one direction and
+		// text into a picture is the wiring #203 asks for (#206).
+		{"connect", "say them twice"},
+		{"connect", "fromNodeId is the text node"},
+		{"connect", "a picture into a text node"},
+		// #203 again, at the tool that would overwrite someone else's words.
+		{"set_prompt", "before rewriting one you did not write"},
+		// A text node is its words and nothing else; a picture is a prompt. The two shapes are stated by the
+		// four tools that could get them wrong.
+		{"set_text", "the only way to change a text node"},
+		{"read_text", "it has no prompt, and nothing generates it"},
+		{"read_prompt", "A text node has no prompt at all"},
+		{"generate", "A text node generates nothing"},
+		// The one read that costs real context has a name of its own, so the cheap ones stay cheap.
+		{"read_media", "the one read that costs real context"},
+		// The shape of a run and which run it is are one call, and it is read back before it is changed.
+		{"set_node", "Read the node with read_node before you set it"},
+		// The model is still the one change that alters what the picture is, and that rule is said in words
+		// rather than carried by a tool of its own.
+		{"set_node", "never to make a prompt fit, and never while tidying"},
+		// #312: the model list is data, and the tool says to ask it.
+		{"list_models", "Ask this before answering any question about models"},
+		// #290: a group is structure, and a member is taken out by moving it.
+		{"group_nodes", "A group is structure, not content"},
+		{"ungroup_nodes", "move it out of the box with move_node"},
 	}
-	for _, want := range wants {
-		if !strings.Contains(system, want) {
-			t.Fatalf("the agent's system prompt does not mention %q: %q", want, system)
+	for _, rule := range rules {
+		where, ok := seen[rule.where]
+		if !ok {
+			t.Fatalf("nothing is said about the tool %q", rule.where)
+		}
+		if !strings.Contains(where, rule.phrase) {
+			t.Errorf("%s does not say %q", rule.where, rule.phrase)
 		}
 	}
 
-	// The mechanism, not just the policy: `connect` says what a text connection does, because that is the
-	// fact the agent got wrong — it took the connection as a reason the box did not matter — and it carries
-	// one worked example of each order, because the table used to describe only one direction and text into
-	// a picture is the wiring #203 asks for (#206).
-	for _, tool := range server.mcpTools() {
-		if tool.Name != "connect" {
-			continue
-		}
-		for _, want := range []string{"say them twice", "fromNodeId is the text node", "a picture into a text node"} {
-			if !strings.Contains(tool.Description, want) {
-				t.Fatalf("connect does not say %q: %q", want, tool.Description)
-			}
-		}
+	// `maxInstrBytes` in AlayaCore's internal/mcp/initializer.go.
+	if len(instructions) > 4<<10 {
+		t.Errorf("initialize's instructions are %d bytes; the client cuts them at %d and the tail of the rules never reaches the model", len(instructions), 4<<10)
 	}
 }
 

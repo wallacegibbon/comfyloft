@@ -93,6 +93,9 @@ func (s *Server) handleMCP(ctx *httpx.Ctx) error {
 			"protocolVersion": mcpProtocolVersion,
 			"capabilities":    map[string]any{"tools": map[string]any{}},
 			"serverInfo":      map[string]any{"name": "comfyloft", "version": "0.1.0"},
+			// What a client puts where its system prompt goes, before it has listed a tool: the one place
+			// a rule that chooses between tools can be said (`agent_instructions.go`).
+			"instructions": canvasInstructions,
 		})
 	case "tools/list":
 		return mcpReply(ctx, request.ID, map[string]any{"tools": s.mcpTools()})
@@ -127,7 +130,7 @@ func (s *Server) mcpTools() []mcpTool {
 		InputSchema: noArguments,
 	}, {
 		Name:        "list_nodes",
-		Description: "Every node on the canvas, one line each — id, type, position and the size of its card, then the picture's own size when that is not the card's, and how long a clip or a sound runs, then which group it is in (`in group <id>`, and a group's own line names its members), then what made its content and when, then `content:`: the words it holds (a text node's text). What a node will be asked is not here; read one node's prompt with read_prompt. Then every connection between them, then the trash: the nodes this canvas deleted, with how long ago, which restore_node takes back. The ids are what the other tools act on.",
+		Description: "Every node on the canvas, one line each — id, type, position and the size of its card, then the picture's own size when that is not the card's, and how long a clip or a sound runs, then which group it is in (`in group <id>`, and a group's own line names its members: these lines are who belongs to a group, and a member's card may stand outside the box, so positions never answer that question), then what made its content and when, then `content:`: the words it holds (a text node's text). What a node will be asked is not here; read one node's prompt with read_prompt. Then every connection between them, then the trash: the nodes this canvas deleted, with how long ago, which restore_node takes back. The ids are what the other tools act on.",
 		InputSchema: noArguments,
 	}, {
 		Name:        "create_node",
@@ -190,7 +193,7 @@ func (s *Server) mcpTools() []mcpTool {
 		}`),
 	}, {
 		Name:        "set_prompt",
-		Description: "Change the words that will make this node — the prompt its own panel shows. Running it again afterwards replaces that node's result (docs/decisions.md #77); a variant is a new node. A text node has no prompt: it holds words that nothing asks for, so write those with set_text, and this refuses rather than writing a field no surface shows.",
+		Description: "Change the words that will make this node — the prompt its own panel shows. Read the prompt with read_prompt before rewriting one you did not write, or when the user is asking what a node was asked. Running it again afterwards replaces that node's result (docs/decisions.md #77); a variant is a new node. A text node has no prompt: it holds words that nothing asks for, so write those with set_text, and this refuses rather than writing a field no surface shows.",
 		InputSchema: json.RawMessage(`{
 			"type": "object",
 			"properties": {
@@ -214,12 +217,12 @@ func (s *Server) mcpTools() []mcpTool {
 		}`),
 	}, {
 		Name:        "set_node",
-		Description: "Set what this node's next run is: the workflow it generates with and the mode it is asked in, and the shape of that run — its size, how long it runs, its quality tier, the seed it is drawn with, a picture's background, a sound's container and words, and the workflow's own knobs. Both halves land together or not at all: the settings are checked against the workflow that will run them, so a call that names a new model and a size judges the size by the new model's contract, and one that gets any of it wrong writes none of it. It writes no words: a text node's card is set_text's, and the question a node will be asked is set_prompt's. Answers with what the node is now set to, in the same words read_node gives.",
+		Description: "Set what this node's next run is: the workflow it generates with and the mode it is asked in, and the shape of that run — its size, how long it runs, its quality tier, the seed it is drawn with, a picture's background, a sound's container and words, and the workflow's own knobs. A prompt is only half of a run; this is the other half, and it is one call. Both halves land together or not at all: the settings are checked against the workflow that will run them, so a call that names a new model and a size judges the size by the new model's contract, and one that gets any of it wrong writes none of it. Read the node with read_node before you set it: a size or a seed the user chose is theirs, and changing one they set makes them generate the picture again. It writes no words: a text node's card is set_text's, and the question a node will be asked is set_prompt's. Answers with what the node is now set to, in the same words read_node gives.",
 		InputSchema: json.RawMessage(`{
 			"type": "object",
 			"properties": {
 				"nodeId": {"type": "string", "description": "The id list_nodes reported."},
-				"model": {"type": "string", "description": "The workflow to run, as read_node reports it (image-qwen21), or the picker's value (default::image-qwen21). Omit it to leave the run as it is."},
+				"model": {"type": "string", "description": "The workflow to run, as read_node reports it (image-qwen21), or the picker's value (default::image-qwen21). Omit it to leave the run as it is. A picture made by one workflow is a different picture from one made by another, so name one only because the user asked for it — never to make a prompt fit, and never while tidying. What can be named is list_models' answer, not memory."},
 				"mode": {"type": "string", "description": "The mode to run in: t2i, edit, inpaint or outpaint on a picture family, or text, frames or reference for a film. On a film it names the workflow too. Omitted, a picture keeps the mode it has and a film takes the one its workflow declares."},
 				"size": {"type": "string", "description": "The size in pixels a picture is made at, like 1360x768 — a shape such as 16:9 is not a size, so state the pixels. On a film it is the shape the tier makes numbers for: state 1280x720 for 16:9 at 720p, and a size the tier would not make is refused with the one it does. \"auto\" leaves it to the workflow. Sides are aligned up to 16, and a size outside what a picture may be (655360 to 8294400 pixels in total, longest side at most 3840, at most three times the shortest) is refused with the reason."},
 				"seconds": {"type": "number", "description": "How long a clip or a sound runs, in whole seconds. Refused outside the lengths the workflow declares, rather than clamped into them."},

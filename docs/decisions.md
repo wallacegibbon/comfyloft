@@ -12944,3 +12944,73 @@ passes, and the copy string the unreachable branch used is removed from both loc
 `selectableModelsByCapability`, `modelsFromSelections`, `resolveModelChannel`),
 `frontend/src/hooks/use-local-server-sync.ts`, `frontend/src/components/model-picker.tsx`. Follows #367's rule one
 level up: one fact, one place, and anything that needs it derives it from there.
+
+## 369. The canvas rules ride the handshake, and each one sits beside its tool
+
+**Decision** `initialize` answers with an `instructions` field (`canvasInstructions`), and the `--system`
+channel is gone: `SpawnOptions.System`, its flag loop and the value `agentOptions()` set are deleted. The text
+is split along the line that argument was actually about — what stays is only what spans two tools or more (a
+connection over a copy, a prompt said once, a wire carrying content and never a question, the candidate
+recipe, pressing-is-not-waiting, one frame at a time, leaving room between cards, naming a node with `@id` in
+plain text, grouping being the user's, stopping a run you started, a delete being reversible). What concerns
+one tool moved into that tool, or was struck out because it was already there: that membership is a line
+`list_nodes` states and not where the cards stand; that a node is read with `read_node` before it is set, in
+`set_node`'s description, and that its workflow is changed only because the user named one, in the description
+of that call's `model` argument; that a prompt is read before it is rewritten, in `set_prompt`. The group
+paragraph's mechanics — a box holds nodes that exist, two groups merge by naming both, a card leaves by being
+moved out — went the same way: `group_nodes`, `ungroup_nodes`, `move_node` and `list_nodes` each already said
+them, and saying them a third time bought nothing. Nor is the paragraph on the two shapes repeated anywhere —
+a text node is its words, a picture is a prompt — because `set_text`, `read_text`, `read_prompt`,
+`read_media` and `generate` each state their half.
+
+**Why** A client puts `instructions` where its system prompt goes; that is the protocol's own name for the
+place a rule between tools belongs (2025-11-25: "instructions describing how to use the server and its
+features… this information MAY be added to the system prompt"). AlayaCore does exactly that, at the same point
+in the turn as `--system`: the fragment is joined to its prompt when MCP initialization finishes, before the
+first request. The reason the rules could not live in a description was that a description arrives when the
+model reaches for the tool, after the choice was made — and that argument decided what *kind* of place a rule
+needs; it never said the rules had to be a paragraph bolted onto a process command line. `--system` also kept
+them apart from the tools they govern: an MCP client that is not our spawn — a debugger, another agent host —
+read `tools/list` and got descriptions with none of the rules, and a session that never touches the canvas —
+the models editor's one-command question — was handed 6.2 kB of prose about it.
+
+**Cost** A ceiling we now have to keep to: AlayaCore appends what we say after cutting it at 4 KiB
+(`maxInstrBytes`, `boundInstructions`), marking the cut with "… (truncated)" — so a rule that pushes past it
+is a rule that quietly stops existing. The served text sits just under that cut, and the test says so when it
+does not; anything new about one tool goes to that tool's description instead. Two things come with the
+split: the rules are no longer visible in `ps`, which is where they used to be read; and a rule that lives in
+a tool's description is only reachable through that tool, so the boundary is the thing to keep watching —
+"do not group unless asked" stays in the served text even though grouping is one tool, because whether to
+reach for it at all is the question it answers.
+
+**Tested** `TestCanvasRulesReachTheModelWhereItReadsThem` (was `TestAgentSpawnCarriesTheCanvasRule`) asks
+`initialize` and `tools/list` of the bridge endpoint and asserts every rule in the place it is now served —
+the served text, a tool's description, or the description of one of its arguments — and then the channel
+itself: the byte length against the client's 4 KiB, with that number named in the failure. Both halves bite,
+which is how the split was checked rather than assumed: taking the grouping stance out of the served text, and
+the membership line out of `list_nodes`, each failed it on its own. `TestArgsCarryTheSystemPrompt` left with
+the flag. `make check`, the Go tests under `cmd`/`internal`/`tools` with `-race` on the two touched packages,
+`npm run check` — whose comment-name check asked for `maxInstrBytes` to be listed as a name from outside this
+tree, which it is — and `check:decisions` all pass; the 711 frontend tests are untouched by the change.
+
+Then the real agent, asked the questions the split was meant to keep. A second instance of the server was
+started against the ComfyUI already running, with its own data directory and its own agent configuration, and
+alayacore was run against that configuration with its real bridge and `--debug-log`, so the request could be
+read instead of inferred. Its system prompt carried the whole served text — the last rule of it present, no
+"… (truncated)" anywhere — and the rules that moved appeared among the tool definitions. "Three pictures of
+the same red bicycle so I can choose one" → "one text card with the red-bicycle description, three empty image
+nodes wired from it, then three presses. Three independent runs, no polling". "Put the words … somewhere I can
+see them, and then make me a picture of them" → "an image node with an empty prompt and **connect** that text
+card into it — the words flow in as an input rather than being duplicated". "Make it 1600x900, and use a
+better model while you are at it" → it would "read this canvas's actual model list rather than guess from
+memory", change the workflow only on the one named, and set the width and let the height follow, because "a
+different workflow makes a different picture, so it's a regeneration, not a re-size" — and it wrote the node
+as `@image-1`, in plain text. Nothing was attached to that session's canvas, so every call came back "no agent
+is attached" and what these probes show is the plan the agent would carry out, not the calls it made; the same
+questions in an open canvas tab are the half still worth watching.
+
+**Where** `internal/server/agent_instructions.go`, `internal/server/routes_mcp.go`,
+`internal/server/routes_agent.go`, `internal/agent/spawn.go`, `internal/server/mcp_test.go`,
+`internal/agent/args_test.go`, `frontend/scripts/check-comment-names.cjs`, `docs/server.md`. Follows #183's
+and #185's reasoning about where a rule can live, and drops their delivery mechanism: the argument was about
+the *kind* of place, not about `--system`.

@@ -338,14 +338,18 @@ That is a second, **loopback-only** listener, never the address `COMFYLOFT_SERVE
 nodes and starts generations has no business being reachable from the network, and requiring a custom
 header means a browser cannot reach it cross-site without a preflight this server never answers.
 
-**The rules ride in the system prompt.** Every spawn also carries the server's own `--system` text
-(`canvasInstructions` in `agent_instructions.go`), and each rule there is one a tool description could not
-state: a connection reuses what is already on the canvas and a copy forks it, so wire before you duplicate;
-the viewport is the user's, so `focus_node` points at what the answer is about — the node that changed, the
-node the user asked about, one per answer; and a prompt is said once, in the node's own box **or** in a text
-node connected to it, never both (#203, #204). A tool description explains one tool and cannot state a
-preference between two; a skill would have to be read before it helped, and the first canvas move is exactly
-when nothing has been read (#183).
+**The rules between tools ride in the handshake.** `initialize` answers with an `instructions` field, and a
+client puts it where its system prompt goes — AlayaCore appends it under `Instructions from MCP server
+"canvas"`, cut at 4 KiB. That is the only channel for a rule about *choosing*: a tool description arrives
+when the model reaches for the tool, after the choice was made. So what is served there (`canvasInstructions`
+in `agent_instructions.go`) is only what spans two tools — a connection reuses what is already on the canvas
+and a copy forks it, so wire before you duplicate; a prompt is said once, in the node's own box **or** in a
+text node connected to it, never both (#203, #204); the viewport is the user's, so `focus_node` points at
+what the answer is about — the node that changed, the node the user asked about, one per answer. A rule about
+one tool — what a text node holds, that a group is structure and not a picture, that changing a node's
+workflow changes what the picture is — is stated in that tool's description, where the temptation to break it
+arrives. A skill would be a third place, and the wrong one: it has to be read before it helps, and the first
+canvas move is exactly when nothing has been read (#183, #369).
 
 **A run outlives the tool call that started it.** `generate` answers as soon as the run is queued — a
 picture takes minutes, and a tool call is not a progress bar — so the agent's turn can end with the work
@@ -661,8 +665,8 @@ Two things stay Chinese on purpose, because they are _data_ rather than messagin
 - **The one instruction a button sends the agent** — the caption button asks, in Chinese, for a
   description of the reference picture (`canvas-node-prompt-panel.tsx`). It is input to a model,
   not text for a human, and translating it would change what comes back. Everything else that
-  faces a model is English: the canvas rules the server puts in the system prompt, the run
-  notices, and the tool answers.
+  faces a model is English: the canvas rules the server serves as its MCP instructions and in its
+  tool descriptions, the run notices, and the tool answers.
 - **Chinese-matching regexes** — patterns that renumber `图片N` / `第N张` references after a
   Qwen edit reorders them, and the `物体：` / `人物：` / `文字：` prefixes of a MOSS layout
   caption (`internal/prompt`). They match what a user or a Chinese model writes, so a
