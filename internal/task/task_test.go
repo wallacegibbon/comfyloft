@@ -240,6 +240,49 @@ func TestCancelQueuedTask(t *testing.T) {
 	}
 }
 
+// Two runs submitted close together each get the work that was submitted for them.
+//
+// The work is not a function of the record: `submitRun` closes over the request it validated — the graph, its
+// parameters, the model, the timeout — and the record names none of it. So the queue carries the pair, and the
+// pump that finished one task cannot run the next one with the first one's graph (docs/decisions.md #372).
+// With the queue holding tasks and the work passed to the pump, this second output was "FIRST".
+func TestQueuedTasksRunTheirOwnWork(t *testing.T) {
+	store := newStore(t)
+
+	blocker := make(chan struct{})
+	first := store.Create(testCanvas, ObjectImage, "image-first", map[string]any{"prompt": "one"}, nil)
+	store.Enqueue(first, func(_ *Task, _ func(Update), _ context.Context) (*Result, error) {
+		<-blocker
+		return &Result{Outputs: []ResultFile{{Buffer: []byte("FIRST"), Ext: "png", MimeType: "image/png"}}}, nil
+	})
+	waitFor(t, "the first run to be running", func() bool { return store.Get(first.ID).Status == "running" })
+
+	second := store.Create(testCanvas, ObjectImage, "image-second", map[string]any{"prompt": "two"}, nil)
+	store.Enqueue(second, func(_ *Task, _ func(Update), _ context.Context) (*Result, error) {
+		return &Result{Outputs: []ResultFile{{Buffer: []byte("SECOND"), Ext: "png", MimeType: "image/png"}}}, nil
+	})
+	waitFor(t, "the second run to be queued behind it", func() bool { return store.Get(second.ID).Status == "queued" })
+
+	close(blocker)
+	waitFor(t, "both runs to finish", func() bool {
+		return terminalStatuses[store.Get(first.ID).Status] && terminalStatuses[store.Get(second.ID).Status]
+	})
+
+	for _, want := range []struct{ id, content string }{
+		{first.ID, "FIRST"},
+		{second.ID, "SECOND"},
+	} {
+		done := store.Get(want.id)
+		if done.Status != "completed" {
+			t.Fatalf("task %s status = %q, want completed (%v)", want.id, done.Status, done.Error)
+		}
+		data, err := os.ReadFile(store.OutputPath(testCanvas, want.id, 0))
+		if err != nil || string(data) != want.content {
+			t.Errorf("task %s wrote %q, want %q (err %v)", want.id, data, want.content, err)
+		}
+	}
+}
+
 func TestCancelRunningTaskAbortsContext(t *testing.T) {
 	store := newStore(t)
 	created := store.Create(testCanvas, ObjectVideo, "video-test", nil, nil)

@@ -150,6 +150,17 @@ type ResultFile struct {
 // RunFunc performs the work of one task.
 type RunFunc func(task *Task, progress func(Update), ctx context.Context) (*Result, error)
 
+// queuedTask is a task waiting its turn together with the work that was submitted for it.
+//
+// They travel as one thing because the work is not a function of the record. The graph, its parameters, the
+// model and the timeout came from the request that created the task (`submitRun` closes over its `runSpec`),
+// and nothing on the record names them. Kept apart, the pump that finished one task would run the next one
+// with the first one's graph — which is what this pair is here to make impossible (#372).
+type queuedTask struct {
+	task *Task
+	run  RunFunc
+}
+
 // Store is the job queue and its on-disk record.
 type Store struct {
 	dataDir       string
@@ -159,7 +170,7 @@ type Store struct {
 
 	mu           sync.RWMutex
 	tasks        map[string]*Task
-	queue        []*Task
+	queue        []*queuedTask
 	running      bool
 	onFinish     func(*Task)
 	persistTimer *time.Timer
@@ -338,11 +349,13 @@ func (s *Store) Resume(id string, run RunFunc) *Task {
 }
 
 // Enqueue schedules a task; tasks run one at a time, like the old implementation.
+//
+// The work goes in with the task rather than being looked up later: see `queuedTask`.
 func (s *Store) Enqueue(task *Task, run RunFunc) {
 	s.mu.Lock()
-	s.queue = append(s.queue, task)
+	s.queue = append(s.queue, &queuedTask{task: task, run: run})
 	s.mu.Unlock()
-	s.startPump(run)
+	s.startPump()
 }
 
 // SetOnFinish names what to do when a run ends, whether it worked, failed or was cancelled.
@@ -424,12 +437,14 @@ func (s *Store) finish(task *Task) {
 	go onFinish(task)
 }
 
-// startPump runs the queue worker in a tracked goroutine so Close can wait for it.
-func (s *Store) startPump(run RunFunc) {
+// startPump runs the queue worker in a tracked goroutine so Close can wait for it. It takes no work to
+// do: the queue holds the task and its work together, and whichever pump reaches the queue picks up
+// whichever pair is at the front of it.
+func (s *Store) startPump() {
 	s.workerWG.Add(1)
 	go func() {
 		defer s.workerWG.Done()
-		s.pump(run)
+		s.pump()
 	}()
 }
 
@@ -465,7 +480,7 @@ func (s *Store) Close() {
 
 // pump drains the queue serially. ComfyUI is a single GPU, so parallel jobs would
 // only fight over VRAM.
-func (s *Store) pump(run RunFunc) {
+func (s *Store) pump() {
 	select {
 	case <-s.closed:
 		return
@@ -481,8 +496,9 @@ func (s *Store) pump(run RunFunc) {
 		s.mu.Unlock()
 		return
 	}
-	task := s.queue[0]
+	item := s.queue[0]
 	s.queue = s.queue[1:]
+	task := item.task
 	s.running = true
 	ctx, cancel := context.WithCancel(context.Background())
 	task.cancelFunc = cancel
@@ -494,7 +510,7 @@ func (s *Store) pump(run RunFunc) {
 	s.mu.Unlock()
 	s.schedulePersist()
 
-	result, err := s.runGuarded(run, task, func(update Update) {
+	result, err := s.runGuarded(item.run, task, func(update Update) {
 		s.mu.Lock()
 		if update.Progress > task.Progress {
 			task.Progress = update.Progress
@@ -568,7 +584,7 @@ func (s *Store) pump(run RunFunc) {
 
 	s.persistNow()
 	s.finish(finished)
-	s.startPump(run)
+	s.startPump()
 }
 
 // runGuarded runs one job and turns a panic in it into that job's failure.
@@ -632,7 +648,7 @@ func (s *Store) Cancel(id string) *Task {
 	}
 	task.cancelled = true
 	for index, queued := range s.queue {
-		if queued == task {
+		if queued.task == task {
 			s.queue = append(s.queue[:index], s.queue[index+1:]...)
 			break
 		}

@@ -13119,3 +13119,41 @@ U1000` says nothing about the tree.
 **Where** `tools/deadcode/main.go` (`mentions` counts, `selfMentions`, `runtimeCalled`, the private branch of
 `analyse`, the message), `tools/deadcode/main_test.go`, `Makefile` (`deadcode`'s comment), `docs/decisions.md`
 (#253's sentence about `golangci-lint` is corrected to say what runs).
+
+## 372. A queued run carries the work that was submitted for it
+
+**Decision** The task queue holds pairs — `queuedTask{task, run}` — rather than tasks, and the pump takes the
+pair at the front of it. `Enqueue(task, run)` and `Resume(id, run)` keep their signatures; `startPump` and
+`pump` no longer take a `RunFunc` at all, so there is no argument left to pass the wrong one through.
+
+**Why** The work is not a function of the record. `submitRun` builds its closure over the `runSpec` it just
+validated — the entry, the graph context, the model, the timeout, the request id — and the persisted `Task`
+names none of that: it carries the canvas, the object, the model's *name* and the request map, which is what
+the canvas shows rather than what the runner executes. `Enqueue` appended the task and started a pump with the
+caller's closure; that pump found `running` already set — runs are serial, one GPU — and returned, dropping the
+closure it was given. The pump finishing the run in flight then called `startPump(run)` with *its own* closure
+and picked the queued task up. Two runs submitted inside the same window and the second one ran the first
+one's graph: same prompt, same model, its bytes written under the second run's id, and both records ending
+`completed`. The restart path has the same shape: `resumeInterruptedRuns` resumes several interrupted runs in
+one loop, each with a closure over *its own* prompt id, and the tail pump would collect one run's prompt for
+another.
+
+No existing test reached it: each one enqueues its second task after the first has finished, or cancels the
+queued one. Written now, the new test fails on the old code two runs out of three (`-count=3`) and passes the
+third time, which is the real shape of the defect — two goroutines reach the queue and which one gets there
+first is timing, not design.
+
+**Cost** One small struct, and `Cancel`'s scan compares `queued.task`. Putting the function on `Task` instead
+was the other shape and is rejected: `Task` is what `tasks.json` holds, and a field that cannot be marshalled
+belongs with the queue that is not, not in a record that claims to be the whole story of a run. A run restored
+after a restart is re-submitted by `resumeInterruptedRuns`, which passes a fresh closure for it; that path
+needed no change.
+
+**Tested** `TestQueuedTasksRunTheirOwnWork` (`internal/task/task_test.go`): one run blocks on a channel while
+a second is enqueued, both are let go, and each task's output file must contain the bytes the closure *for
+that task* returned. On the code before this entry it fails two runs in three; with the pair it passes
+`-count=20`, and `go test -race ./internal/task/` is clean. `make check` and `make check-full` pass, the
+server suite included.
+
+**Where** `internal/task/task.go` (`queuedTask`, `Store.queue`, `Enqueue`, `startPump`, `pump`, `Cancel`),
+`internal/task/task_test.go`.
