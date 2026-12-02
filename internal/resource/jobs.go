@@ -506,7 +506,7 @@ func (m *Manager) installNodeLike(ctx context.Context, resource *Resource, item 
 			return nil
 		}
 		m.setItemStatus(item, "copying")
-		written, err := copyDir(ctx, payload, destination)
+		written, err := installDir(ctx, payload, destination)
 		if err != nil {
 			return err
 		}
@@ -515,6 +515,8 @@ func (m *Manager) installNodeLike(ctx context.Context, resource *Resource, item 
 		return nil
 	}
 
+	// A directory under this name is one installDir published in a single rename, so its presence means
+	// every file arrived — that is what makes skipping correct rather than hopeful.
 	if util.DirExists(destination) {
 		m.logger.Info("%s directory already exists, skipping", item.Label)
 		return nil
@@ -679,7 +681,47 @@ func (m *Manager) downloadFile(ctx context.Context, rawURL, target, expectedSha 
 	return nil
 }
 
+// installDir puts a whole node directory where ComfyUI will load it, and leaves nothing behind if
+// the copy did not finish.
+//
+// The name ComfyUI sees *is* the install record: `installNodeLike` skips a directory that already
+// exists, and the resource centre reads `custom_nodes/<name>` as installed. So a half-copied
+// directory is worse than no directory — the next click on Install answers success for a pack missing
+// half its files, and nothing in the app can undo it. The bytes therefore land under a staging name
+// and are renamed into place in one step, the answer `downloadFile` already gives a model file with
+// its `.part`; deleting the staging name when the copy fails is what makes a retry a retry instead
+// of a skip.
+//
+// The trade is a crash *during* the copy, which leaves `<name>.installing` in `custom_nodes`. Nothing in
+// this app reads it — every check asks for `custom_nodes/<name>` by name, so the resource centre still
+// calls the pack missing and installing again replaces the staging directory instead of adding to it — but
+// ComfyUI scans that folder itself and may try to import it. That is the cost, and it is the visible one:
+// a half pack nobody's record points at, rather than one every reader calls installed.
+func installDir(ctx context.Context, source, destination string) (int64, error) {
+	staging := destination + installingSuffix
+	if err := os.RemoveAll(staging); err != nil {
+		return 0, targetError(err)
+	}
+	written, copyErr := copyDir(ctx, source, staging)
+	if copyErr != nil {
+		_ = os.RemoveAll(staging)
+		return 0, copyErr
+	}
+	if err := os.Rename(staging, destination); err != nil {
+		_ = os.RemoveAll(staging)
+		return 0, targetError(err)
+	}
+	return written, nil
+}
+
+// installingSuffix names the staging directory installDir copies into before publishing it.
+const installingSuffix = ".installing"
+
 // copyFile copies a bundled file into place and returns the byte count.
+//
+// Like installDir, and like downloadFile, it publishes by renaming a staged file: a copy that stops
+// half-way must not leave a truncated file at the path ComfyUI will load, where the resource centre
+// can only report "a file with this name and the wrong size".
 func copyFile(ctx context.Context, source, target string) (int64, error) {
 	if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
 		return 0, targetError(err)
@@ -689,17 +731,27 @@ func copyFile(ctx context.Context, source, target string) (int64, error) {
 		return 0, bundledError(err)
 	}
 	defer in.Close()
-	out, err := os.Create(target)
-	if err != nil {
-		return 0, targetError(err)
-	}
-	defer out.Close()
 	if ctx.Err() != nil {
 		return 0, ctx.Err()
 	}
+	partial := target + ".part"
+	out, err := os.Create(partial)
+	if err != nil {
+		return 0, targetError(err)
+	}
+	defer func() {
+		_ = out.Close()
+		_ = os.Remove(partial)
+	}()
 	written, copyErr := io.Copy(out, in)
 	if copyErr != nil {
 		return 0, targetError(copyErr)
+	}
+	if err := out.Close(); err != nil {
+		return 0, targetError(err)
+	}
+	if err := os.Rename(partial, target); err != nil {
+		return 0, targetError(err)
 	}
 	return written, nil
 }
@@ -787,8 +839,7 @@ func extractNodeArchive(ctx context.Context, archive, destination string) error 
 	if util.DirExists(destination) {
 		return nil
 	}
-	if _, err := copyDir(ctx, source, destination); err != nil {
-		_ = os.RemoveAll(destination)
+	if _, err := installDir(ctx, source, destination); err != nil {
 		return err
 	}
 	return nil

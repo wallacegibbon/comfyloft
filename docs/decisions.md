@@ -13193,3 +13193,38 @@ suite passes, `make check` passes.
 **Where** `frontend/src/lib/canvas/save-queue.ts` (the `Entry` type loses its counter; the ordering bullet of the
 header now states the cost next to the rule that creates it), `frontend/tests/canvas-save-queue.test.ts`,
 `docs/known-issues.md` (#5).
+
+## 374. A half-installed thing does not get the name that means installed
+
+**Decision** The two copies that put installed bytes where ComfyUI will find them publish by staging and renaming.
+A bundled model file is written to `<target>.part` and renamed into place; a node directory — which had no such
+rule — goes to `<destination>.installing`, is renamed in one step, and is deleted if the copy stopped. Both call
+sites that copied a directory themselves, the bundled one in `installNodeLike` and `extractNodeArchive`, now call
+one function, `installDir`.
+
+**Why** `downloadFile` had the rule and the copies beside it did not, and a path is the install record here:
+`installNodeLike` skips a directory that already exists, and the status layer reports a pack present because
+`custom_nodes/<name>` is there. A half-copied pack is therefore worse than a missing one — the next click on
+Install answers *success* for a pack missing half its files, and the status layer reports it as needing a restart
+that can never help, because the classes it wants are in the files that never arrived. Measured on the code
+before this entry, with the same fixtures as the new tests: a copy stopped by an unreadable file left
+`custom_nodes/comfyui-example` holding the first file and not the second; a stopped copy of a model file left a
+0-byte `clip.safetensors` at the exact path a loader would open. The status layer has an honest answer for that
+one ("a file with this name has a different size"), but only after the failure has already been loaded.
+
+**Cost** A process killed mid-copy leaves `<name>.installing` in `custom_nodes`. Nothing in this app reads that
+name — every check asks for `custom_nodes/<name>` exactly — but ComfyUI scans that folder itself and may try to
+import it. That is the cost chosen over the other one: a half pack nobody's record points at, which a later
+install replaces, instead of a half pack every reader calls installed and no control can undo. One extra rename
+per install, always on the same filesystem, since the staging name sits beside the destination.
+
+**Tested** `internal/resource/install_place_test.go`: a successful install leaves one name and no staging
+directory; a copy stopped part-way leaves neither, and the error names the file it stopped on, which is what
+proves the walk had already written an earlier one; a staging directory left by an earlier attempt is replaced
+rather than merged into; a failed `copyFile` leaves no file at the target and no `.part`. Both hazards were
+demonstrated on the code before this entry with a temporary probe — the half directory with its first file, the
+0-byte model file — and the probe was deleted. `go vet`, `make check` and `make check-full` pass.
+
+**Where** `internal/resource/jobs.go` (`installDir`, `installingSuffix`, `copyFile`, the two directory call sites;
+the skip in `installNodeLike` now says why its existence check can be trusted),
+`internal/resource/install_place_test.go`.
