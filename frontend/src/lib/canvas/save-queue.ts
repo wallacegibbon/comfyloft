@@ -14,7 +14,9 @@ import { CanvasConflictError, CanvasMissingError, type CanvasDocument, type Canv
  *   - **Ordering.** One save per canvas at a time. A second flush while one is in flight does not
  *     start a second request: it marks the canvas dirty again, and the in-flight save schedules the
  *     next one when it finishes. That is what keeps `rev` meaningful — two saves racing each other
- *     would hand the server a stale `If-Match` on purpose.
+ *     would hand the server a stale `If-Match` on purpose. The cost is one window, and it is narrow:
+ *     at the moment the page goes away, a change made while a save was in flight has no request left
+ *     that could carry it without racing its own, so it stays in memory (docs/known-issues.md #5).
  *   - **Only writing what changed.** A flush whose document is the one already on disk is not a write: the
  *     canvas is re-saved nowhere, `rev` keeps meaning "someone changed this", and `updatedAt` keeps meaning
  *     "when". Without this, opening a canvas saved it — hydration builds new node objects, which the page
@@ -78,7 +80,6 @@ type Entry = {
     retry: unknown;
     running: boolean;
     dirty: boolean;
-    conflicts: number;
     /** How many of `retryDelaysMs` have been spent on the current failure. */
     attempt: number;
     /** The retry schedule ran out: only a new edit may try again. */
@@ -106,7 +107,7 @@ export function createSaveQueue(options: SaveQueueOptions): SaveQueue {
     const entryOf = (id: string): Entry => {
         let entry = entries.get(id);
         if (!entry) {
-            entry = { timer: undefined, retry: undefined, running: false, dirty: false, conflicts: 0, attempt: 0, exhausted: false };
+            entry = { timer: undefined, retry: undefined, running: false, dirty: false, attempt: 0, exhausted: false };
             entries.set(id, entry);
         }
         return entry;
@@ -175,7 +176,6 @@ export function createSaveQueue(options: SaveQueueOptions): SaveQueue {
         try {
             const summary = await options.save(id, snapshot, flushOptions?.keepalive ? { keepalive: true } : undefined);
             written.set(id, key);
-            entry.conflicts = 0;
             entry.attempt = 0;
             entry.exhausted = false;
             cancel(entry.retry);
@@ -190,7 +190,6 @@ export function createSaveQueue(options: SaveQueueOptions): SaveQueue {
             } else if (isConflict(error)) {
                 // Stop here, with the change still in memory and on screen. Overwriting is a decision for
                 // the person, not a retry policy: the other copy is not stale, it is someone's work.
-                entry.conflicts += 1;
                 entry.dirty = false;
                 cancel(entry.retry);
                 entry.retry = undefined;

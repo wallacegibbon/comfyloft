@@ -1,6 +1,6 @@
 # Known issues
 
-Open problems, verified against the current tree — last verified at `6749f33`, so an entry older than the code
+Open problems, verified against the current tree — last verified at `c655524`, so an entry older than the code
 around it is worth re-checking before it is trusted. Each entry says what breaks, why, and what the fix is, so
 nobody has to rediscover it. Only a defect belongs here: a fix, and the reason it was chosen, live in
 [`decisions.md`](decisions.md), and an entry leaves this file the moment it stops being one.
@@ -63,3 +63,25 @@ centre that is read from it (`overridden`, set from a workflow's selected model 
 This is not a new finding: [decisions #107](decisions.md) removed the route and named this cost in its own
 **Cost** section, and #37 removed the picker that route served. It stays here because the cost is still being
 paid, and the file someone reads looking for problems is where a still-open question belongs.
+
+---
+
+## 5. The last edit before a page closes can go unwritten
+
+**Symptom** Edit a canvas, and close the tab in the moment between a save starting and it answering, having edited
+again in that window: the newest state is not on disk. Nothing says so — the canvas looked saved, and the flush
+that exists for exactly this moment ran.
+
+**Cause** The save queue runs one save per canvas at a time, and that ordering is what makes `If-Match` mean
+anything: a second request would carry the version the first one has just invalidated. So when `pagehide` asks
+for everything pending, a canvas whose request is already in flight has nothing left it is allowed to send, and
+`flush` returns without one — asserted, not assumed, by "a change made during a save has no safe request to ride
+on when the page goes away" in `frontend/tests/canvas-save-queue.test.ts`. The much
+likelier case, a debounce that had not fired yet, *is* covered: that flush goes out with `keepalive`
+([decisions #177](decisions.md)), and the whole question is recorded in the queue's own header.
+
+**Fix to decide** Send the newest document at `pagehide` with no `If-Match`, accepting that a second tab or the
+agent then loses their work without anyone being asked — which is the trade the conflict dialog was built to
+refuse; or cancel the in-flight request and re-send, which asks the same question and adds a request that may
+already have been applied. Doing neither is a choice, not an oversight: the window is one request to a server on
+this machine wide, and every wider case is already written.

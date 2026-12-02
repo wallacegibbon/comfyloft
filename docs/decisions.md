@@ -13157,3 +13157,39 @@ server suite included.
 
 **Where** `internal/task/task.go` (`queuedTask`, `Store.queue`, `Enqueue`, `startPump`, `pump`, `Cancel`),
 `internal/task/task_test.go`.
+
+## 373. The save queue keeps no score, and its one unwritten case is named
+
+**Decision** Reviewing the queue that is the canvas's only writer left two changes, one to the code and one to
+the record. The per-canvas conflict count — incremented when a save is refused, reset when one succeeds, read by
+nothing — is gone. The case where a page-closing flush cannot write is left alone, and is now asserted by a test
+and carried as [known issue #5](known-issues.md).
+
+**Why** A conflict is a question for the person, so the queue reports it and stops; the dialog and the store keep
+their own record of which canvas is in that state. The counter inside the queue was a second record of the same
+fact that no code ever asked about, and a field that is only ever written is a question the next reader has to
+answer themselves — "what uses this?" is paid every time and answered never.
+
+The unwritten case is the opposite kind of finding, and worth separating from a defect: `flush` returns without a
+request when a save for that canvas is already in flight, so a change made during that request has nothing to
+ride on when `pagehide` asks for everything pending. Sending it would mean one of two worse things. Two PUTs
+carrying the same `If-Match`: the server serialises writes and refuses the second, so the *older* document can be
+the one that survives. Or a write with no precondition, which overwrites the other writer — the agent, or a
+second tab — without anyone being asked, which is exactly the decision the conflict dialog was built to keep in
+front of a person. The ordering rule is what makes `rev` mean anything; the window is its cost, and a cost is
+recorded rather than paid twice in ignorance.
+
+**Cost** One window, narrow: an edit made while a save is in flight is not on disk if the page goes away before
+that save answers. It is as wide as one request to a server on this machine. The much likelier loss — a debounce
+that had not fired yet — is already covered by the keepalive flush of #177, and a page that stays open loses
+nothing: the queue writes the change as soon as the request in flight settles.
+
+**Tested** "a change made during a save has no safe request to ride on when the page goes away"
+(`frontend/tests/canvas-save-queue.test.ts`): a save is held open, the canvas is edited, `flushAll` is called and
+sends nothing, and once the held save settles the change is written — both halves in one test, so the window and
+the reason it is survivable are both pinned. That file's 21 tests pass, `npm run check` passes, the frontend
+suite passes, `make check` passes.
+
+**Where** `frontend/src/lib/canvas/save-queue.ts` (the `Entry` type loses its counter; the ordering bullet of the
+header now states the cost next to the rule that creates it), `frontend/tests/canvas-save-queue.test.ts`,
+`docs/known-issues.md` (#5).

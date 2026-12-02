@@ -131,6 +131,35 @@ describe("ordering", () => {
         expect(state.saved.map((item) => item.snapshot.title)).toEqual(["one", "two"]);
     });
 
+    test("a change made during a save has no safe request to ride on when the page goes away", async () => {
+        // Not a fix: the shape of the hole, written down where a future reader can see its size. A second
+        // request would carry the `If-Match` the first one has just invalidated, so `flushAll` — the last chance
+        // there is during a `pagehide` — sends nothing for it. The change is not lost in a page that stays: the
+        // queue runs it as soon as the save in flight settles (docs/known-issues.md #5).
+        let release: (() => void) | null = null;
+        const { queue, state } = harness({
+            save: async (id, snapshot) => {
+                if (snapshot.title === "one") await new Promise<void>((resolve) => (release = resolve));
+                state.saved.push({ id, snapshot });
+                return summary(id, `rev-${state.saved.length + 1}`);
+            },
+        });
+        state.snapshots.set("c1", snapshotOf("one"));
+
+        queue.schedule("c1");
+        await vi.advanceTimersByTimeAsync(DEBOUNCE_MS);
+        expect(state.saved).toHaveLength(0); // the request is on its way, unanswered
+
+        state.snapshots.set("c1", snapshotOf("two"));
+        queue.schedule("c1");
+        await queue.flushAll();
+        expect(state.saved).toHaveLength(0);
+
+        release!();
+        await vi.advanceTimersByTimeAsync(DEBOUNCE_MS);
+        expect(state.saved.map((item) => item.snapshot.title)).toEqual(["one", "two"]);
+    });
+
     test("two canvases save independently", async () => {
         const { queue, state } = harness();
         state.snapshots.set("c1", snapshotOf("a"));
