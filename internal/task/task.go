@@ -163,10 +163,10 @@ type queuedTask struct {
 
 // Store is the job queue and its on-disk record.
 type Store struct {
-	dataDir       string
-	logger        *logx.Logger
-	retentionDays int
-	maxTasks      int
+	// dataDir is what the index (`file`) sits in. No path here is built from it; it is kept so a reader —
+	// the test that proves a record list survives a restart — can open a second store over the same place.
+	dataDir string
+	logger  *logx.Logger
 
 	mu           sync.RWMutex
 	tasks        map[string]*Task
@@ -189,26 +189,23 @@ type Options struct {
 	DataDir string
 	// FilesDirFor resolves the directory a canvas keeps its files in. Outputs are written there, so a
 	// run's artifacts live beside the document that names them (docs/decisions.md #156).
-	FilesDirFor   func(canvasID string) (string, error)
-	Logger        *logx.Logger
-	RetentionDays int
-	MaxTasks      int
+	FilesDirFor func(canvasID string) (string, error)
+	Logger      *logx.Logger
 }
 
-// New builds a store over the task index. It owns no media directory: the canvases do.
+// New builds a store over the task index. It owns no media directory: the canvases do. How long its
+// records are kept is not its decision either — the caller says so when it prunes (`Cleanup`).
 func New(opts Options) (*Store, error) {
 	if opts.FilesDirFor == nil {
 		return nil, errors.New("task: FilesDirFor is required")
 	}
 	return &Store{
-		dataDir:       opts.DataDir,
-		logger:        opts.Logger,
-		retentionDays: opts.RetentionDays,
-		maxTasks:      opts.MaxTasks,
-		tasks:         map[string]*Task{},
-		closed:        make(chan struct{}),
-		filesDirFor:   opts.FilesDirFor,
-		file:          filepath.Join(opts.DataDir, "tasks.json"),
+		dataDir:     opts.DataDir,
+		logger:      opts.Logger,
+		tasks:       map[string]*Task{},
+		closed:      make(chan struct{}),
+		filesDirFor: opts.FilesDirFor,
+		file:        filepath.Join(opts.DataDir, "tasks.json"),
 	}, nil
 }
 
@@ -547,7 +544,7 @@ func (s *Store) pump() {
 		completed := util.NowIso()
 		task.CompletedAt = &completed
 		s.logger.Warn("task %s failed: %s", task.ID, message)
-	} else if len(result.Outputs) == 0 {
+	} else if result == nil || len(result.Outputs) == 0 {
 		message := "the run produced no output file"
 		task.Status = "failed"
 		task.Error = &message
@@ -851,8 +848,13 @@ func (s *Store) schedulePersist() {
 	})
 }
 
-// Cleanup removes finished tasks beyond the retention window or count.
-func (s *Store) Cleanup(retentionDays, maxTasks int) (removed int, filesDeleted int) {
+// Cleanup removes finished tasks beyond the retention window or count, and answers with how many records
+// went. The limits are the caller's to name — `config.TaskRetentionDays` and `config.MaxStoredTasks`,
+// either `0` meaning unlimited — because this is the only place they are applied.
+//
+// Records only, never artifacts: a run's files belong to the canvas that holds it, and the canvas's own
+// file collector (`canvas.Store.Sweep`) is what decides whether a file is still named by anything.
+func (s *Store) Cleanup(retentionDays, maxTasks int) int {
 	s.mu.Lock()
 	var terminal []*Task
 	for _, task := range s.tasks {
@@ -897,15 +899,15 @@ func (s *Store) Cleanup(retentionDays, maxTasks int) (removed int, filesDeleted 
 	for id := range drop {
 		delete(s.tasks, id)
 	}
-	removed = len(drop)
+	removed := len(drop)
 	s.mu.Unlock()
 
 	if removed == 0 {
-		return 0, 0
+		return 0
 	}
 	s.persistNow()
 	s.logger.Info("pruned %d task record(s); their files belong to the canvases", removed)
-	return removed, filesDeleted
+	return removed
 }
 
 func taskTime(task *Task) time.Time {

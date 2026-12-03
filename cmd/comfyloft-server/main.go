@@ -69,7 +69,7 @@ func run() error {
 	cleanupStop := make(chan struct{})
 	cleanupDone := make(chan struct{})
 	if cfg.TaskRetentionDays > 0 || cfg.MaxStoredTasks > 0 {
-		go taskCleanupLoop(cfg, app, logger, cleanupStop, cleanupDone)
+		go taskCleanupLoop(cfg, app, cleanupStop, cleanupDone)
 	} else {
 		close(cleanupDone)
 	}
@@ -107,12 +107,14 @@ func run() error {
 	return nil
 }
 
-// taskCleanupLoop periodically prunes finished tasks and their output files.
+// taskCleanupLoop periodically prunes finished run records, under the limits `TASK_RETENTION_DAYS` and
+// `MAX_STORED_TASKS` name. It never deletes a file: a run's artifacts belong to the canvas that holds it,
+// and that canvas's own file collector is what decides whether anything still names one.
 //
 // stop is closed by the shutdown path and done is closed by this function: the two are different
 // questions, and answering "it is not stopping" with the channel that means "it has stopped" is how the
 // server used to wait for the next tick on its way out.
-func taskCleanupLoop(cfg *config.Config, app *server.Server, logger *logx.Logger, stop, done chan struct{}) {
+func taskCleanupLoop(cfg *config.Config, app *server.Server, stop, done chan struct{}) {
 	defer close(done)
 	interval := time.Duration(cfg.CleanupIntervalMs) * time.Millisecond
 	if interval <= 0 {

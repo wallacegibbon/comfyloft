@@ -319,8 +319,8 @@ func TestCleanupRespectsLimits(t *testing.T) {
 	})
 	waitFor(t, "first completion", func() bool { return store.Get(keep.ID).Status == "completed" })
 
-	if removed, files := store.Cleanup(0, 0); removed != 0 || files != 0 {
-		t.Fatalf("cleanup(0,0) = %d/%d, want 0/0", removed, files)
+	if store.Cleanup(0, 0) != 0 {
+		t.Fatal("cleanup(0,0) pruned something; both limits at zero means keep everything")
 	}
 
 	// With maxTasks=1, the oldest terminal task record is pruned. Its file stays: it belongs to the
@@ -337,9 +337,8 @@ func TestCleanupRespectsLimits(t *testing.T) {
 	// Guarantee distinct completion timestamps so "oldest" is unambiguous.
 	time.Sleep(2 * time.Millisecond)
 
-	removed, filesDeleted := store.Cleanup(0, 1)
-	if removed != 1 || filesDeleted != 0 {
-		t.Fatalf("cleanup(0,1) = removed %d, files %d; want 1/0", removed, filesDeleted)
+	if removed := store.Cleanup(0, 1); removed != 1 {
+		t.Fatalf("cleanup(0,1) = removed %d, want 1", removed)
 	}
 	if _, err := os.Stat(keptFile); err != nil {
 		t.Errorf("pruning a task deleted a file its canvas still owns: %v", err)
