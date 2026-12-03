@@ -110,7 +110,7 @@ const DYNAMIC_PREFIXES = new Map([
     ],
     ["canvas.sidePanel.filter", { why: "the suffix is a node type from NODE_FILTER_VALUES" }],
     ["canvas.toolbar", { why: "the suffix is the current canvas tool (select/pan)" }],
-    ["server.models", { why: "the suffix is a model id from the registry; the Chinese label comes from chinese(), which reads the zh dictionary only (known-issues #10)" }],
+    ["server.models", { why: "the suffix is a model id from the registry; the Chinese label comes from chinese(), which reads the zh dictionary only (docs/decisions.md #41)" }],
     ["server.variants", { why: "the same: a variant mode id from the registry → its Chinese label" }],
     ["server.parameters", { why: "the same: a parameter `key` from the registry → the Chinese label of a knob" }],
     ["settingsPanels.video", { why: "the suffix is a labelKey from a data table (sizes, speed steps, mode hints)" }],

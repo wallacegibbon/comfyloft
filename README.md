@@ -76,7 +76,7 @@ the canvas frontend is a self-contained subtree beside it (see Credits):
 ├── canvases/          # the workspace: one directory per canvas (not tracked)
 ├── bin/               # build output (not tracked)
 ├── frontend/          # the canvas frontend (from the upstream project, since reworked)
-├── docs/              # server API and env vars, the run protocol, prompt optimization, runtime deps
+├── docs/              # server API and env vars, the run protocol, the decisions record, open problems, runtime deps
 ├── tools/             # development scripts and the dead-export check (`tools/deadcode`)
 ├── Makefile           # make build / check / check-full / verify-static / frontend / frontend-check
 └── start.sh           # builds what is missing or out of date, then starts the server (serves the canvas)
@@ -144,7 +144,7 @@ ComfyUI `http://127.0.0.1:8188` must already be running; the workbench only conn
 > the development shape.
 >
 > The two binaries are treated the same way: `./start.sh` rebuilds `bin/comfyloft-server` and
-> `bin/comfyloft-mcp` when either is missing or older than `cmd/`, `internal/`, `go.mod` or `go.sum`, so
+> `bin/comfyloft-mcp` when either is missing or older than `cmd/`, `internal/`, `go.mod` or the `Makefile`, so
 > editing a `.go` file and restarting is enough. A release directory holds no sources, so it starts with no
 > Go toolchain on the machine at all.
 
