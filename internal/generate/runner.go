@@ -166,7 +166,7 @@ func (r *Runner) RunWorkflow(ctx context.Context, opts RunOptions) (*RunResult, 
 	}
 	r.emit(opts.OnProgress, ProgressEvent{Phase: "completed", PromptID: promptID, Progress: 0.65})
 
-	files, err := r.downloadOutputs(ctx, promptID, collectOutputFiles(history, opts.IncludePreviewOutputs))
+	files, err := r.downloadOutputs(ctx, collectOutputFiles(history, opts.IncludePreviewOutputs))
 	if err != nil {
 		return nil, err
 	}
@@ -199,7 +199,7 @@ func (r *Runner) Collect(ctx context.Context, promptID string, opts RunOptions) 
 	}
 	r.emit(opts.OnProgress, ProgressEvent{Phase: "completed", PromptID: promptID, Progress: 0.65})
 
-	files, err := r.downloadOutputs(ctx, promptID, collectOutputFiles(history, opts.IncludePreviewOutputs))
+	files, err := r.downloadOutputs(ctx, collectOutputFiles(history, opts.IncludePreviewOutputs))
 	if err != nil {
 		return nil, err
 	}
@@ -207,8 +207,9 @@ func (r *Runner) Collect(ctx context.Context, promptID string, opts RunOptions) 
 	return &RunResult{PromptID: promptID, Files: files}, nil
 }
 
-// downloadOutputs fetches the files a finished run wrote, the one step every run ends with.
-func (r *Runner) downloadOutputs(ctx context.Context, promptID string, collected []collectedFile) ([]OutputFile, error) {
+// downloadOutputs fetches the files a finished run wrote, the one step every run ends with. Which run
+// they belong to is the caller's to know — it holds the history it collected them from.
+func (r *Runner) downloadOutputs(ctx context.Context, collected []collectedFile) ([]OutputFile, error) {
 	if len(collected) == 0 {
 		return nil, &httpx.Error{
 			Status:  http.StatusBadGateway,

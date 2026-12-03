@@ -854,14 +854,14 @@ func (m *Manager) workflowDependencies(pack *Pack, providers *providerIndex, byI
 			MissingSize:   missingSize,
 			NeedsRestart:  needsRestart,
 			InstallIDs:    nonNilStrings(installIDs),
-			MainModel:     m.workflowMainModel(pack, packMainModel, workflowID),
+			MainModel:     m.workflowMainModel(packMainModel, workflowID),
 		})
 	}
 	return out
 }
 
 // workflowMainModel builds the per-workflow main-model selector state.
-func (m *Manager) workflowMainModel(pack *Pack, base *MainModel, workflowID string) *WorkflowMainModel {
+func (m *Manager) workflowMainModel(base *MainModel, workflowID string) *WorkflowMainModel {
 	if base == nil {
 		return nil
 	}

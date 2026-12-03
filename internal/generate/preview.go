@@ -173,12 +173,14 @@ func (h *Hub) readLoop(ctx context.Context, clientID string, entry *socketEntry)
 		if err != nil {
 			return
 		}
-		h.handleMessage(clientID, entry, message)
+		h.handleMessage(entry, message)
 	}
 }
 
-// handleMessage dispatches one decoded ComfyUI event.
-func (h *Hub) handleMessage(clientID string, entry *socketEntry, raw []byte) {
+// handleMessage dispatches one decoded ComfyUI event. The entry is what the event is about: it carries the
+// prompt and the request it belongs to. The id the socket happens to be filed under is the caller's
+// business, not this one's.
+func (h *Hub) handleMessage(entry *socketEntry, raw []byte) {
 	var message struct {
 		Type string          `json:"type"`
 		Data json.RawMessage `json:"data"`

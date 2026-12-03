@@ -107,11 +107,7 @@ func (s *Server) handleMCP(ctx *httpx.Ctx) error {
 		if err := json.Unmarshal(request.Params, &params); err != nil {
 			return mcpError(ctx, request.ID, -32602, "invalid params")
 		}
-		result, err := s.callMCPTool(session, params.Name, params.Arguments)
-		if err != nil {
-			return mcpError(ctx, request.ID, -32603, err.Error())
-		}
-		return mcpReply(ctx, request.ID, result)
+		return mcpReply(ctx, request.ID, s.callMCPTool(session, params.Name, params.Arguments))
 	default:
 		return mcpError(ctx, request.ID, -32601, "unknown method: "+request.Method)
 	}
@@ -361,16 +357,19 @@ func (s *Server) mcpTools() []mcpTool {
 // a turn open waiting for this write; telling it "the canvas did not answer" lets it say so, while a
 // broken response leaves it with nothing to report. The message names the side: a session that is gone is
 // the browser's story (the tab closed), an unknown tool is this install's (two builds disagreeing).
-func (s *Server) callMCPTool(sessionID, name string, args json.RawMessage) (mcpResult, error) {
+//
+// It answers with the tool result alone: there is no failure this function could report any other way, so
+// a caller has nothing to branch on.
+func (s *Server) callMCPTool(sessionID, name string, args json.RawMessage) mcpResult {
 	session, ok := s.agentSessions.Lookup(sessionID)
 	if !ok {
-		return mcpResult{Content: agent.TextContent("no agent is attached to " + sessionID + " any more — its canvas tab was closed or its process was released"), IsError: true}, nil
+		return mcpResult{Content: agent.TextContent("no agent is attached to " + sessionID + " any more — its canvas tab was closed or its process was released"), IsError: true}
 	}
 	if !s.hasMCPTool(name) {
-		return mcpResult{Content: agent.TextContent("this server has no tool named " + name + "; it offers what tools/list advertises"), IsError: true}, nil
+		return mcpResult{Content: agent.TextContent("this server has no tool named " + name + "; it offers what tools/list advertises"), IsError: true}
 	}
 	content, failed := session.CallTool(name, args)
-	return mcpResult{Content: content, IsError: failed}, nil
+	return mcpResult{Content: content, IsError: failed}
 }
 
 // hasMCPTool reports whether the advertised table contains this name: the server owns the vocabulary
