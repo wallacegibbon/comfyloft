@@ -56,7 +56,7 @@ That is the trade: one client shaped like the domain rather than many shaped lik
 - **LoRA card**: a node that carries a LoRA and its strength into whatever it is wired to.
 - **Prompts come from AlayaCore**: one `alayacore --rawio` process per request, its frames relayed to the canvas; the model, the skills and the wording are the agent's.
 - **System panel**: VRAM / RAM / GPU / ComfyUI status, one-click VRAM release.
-- **Local-only by construction**: there is no cloud mode and no flag to re-enable one. The image/video/prompt workbenches, the cloud model channels, the prompt library and the prompt-API settings tab are deleted, not hidden: there is one channel, it is the server that served the page, and prompts are the agent's (`docs/decisions.md` #71, #76).
+- **Local-only by construction**: there is no cloud mode and no flag to re-enable one. The image/video/prompt workbenches, the cloud model channels, the prompt library and the prompt-API settings tab are deleted, not hidden: there is one channel, it is the server that served the page, and prompts are the agent's (`docs/decisions.md` #71, #75).
 
 ## Layout
 

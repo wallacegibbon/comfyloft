@@ -3,7 +3,13 @@
 Open problems, verified against the current tree — last verified at `c655524`, so an entry older than the code
 around it is worth re-checking before it is trusted. Each entry says what breaks, why, and what the fix is, so
 nobody has to rediscover it. Only a defect belongs here: a fix, and the reason it was chosen, live in
-[`decisions.md`](decisions.md), and an entry leaves this file the moment it stops being one.
+[`decisions.md`](decisions.md), and an entry leaves this file the moment it stops being one — leaving its number
+behind. The gap it leaves is not untidiness to be closed: comments and tests cite these entries by position
+(`docs/known-issues.md #5` in `frontend/src/lib/canvas/save-queue.ts`), so renumbering the rest would move the
+ground under every sentence that cites one, which is what one pass over this file once did to four sentences in
+the record. If the numbers ever do move again, every citation of them moves in the same commit —
+`npm run check:decisions` asks each such number of this file, and fails until it is true again
+([#375](decisions.md)).
 
 ---
 

@@ -45,7 +45,7 @@ const TEST_ONLY = new Map([
     ["src/services/api/http.ts:readApiErrorMessage", "the parser is the unit under test: the table covers msg / message / error / detail / serialised JSON / HTML; going through apiErrorMessage would mix in the status-code fallback"],
     [
         "src/stores/use-config-store.ts:channelName",
-        "the name a channel is rendered by. Its one product caller is `modelOptionLabel` in the same file; nothing on screen names a channel any more — the gateway tab that renamed them is gone (#190) — so there is no other entry to reach it through",
+        "the name a channel is rendered by. Its one product caller is `modelOptionLabel` in the same file; nothing on screen names a channel any more — the settings tab that renamed them is gone — so there is no other entry to reach it through",
     ],
     [
         "src/stores/use-config-store.ts:normalizeChannelModels",

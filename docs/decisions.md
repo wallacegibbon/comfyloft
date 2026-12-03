@@ -1345,25 +1345,25 @@ live setter it looks like.
 
 ### Two known bugs, both in the resource centre
 
-Known issues #4 and #5 had been sitting there with the fix written down. #4: the workflow status tag
-fell through to "Restart needed" for _any_ unavailable workflow, including one blocked by an
+Two entries in the known-issues list had been sitting there with the fix written down. The first: the workflow
+status tag fell through to "Restart needed" for _any_ unavailable workflow, including one blocked by an
 uninstalled custom node — a label promising something a restart will not deliver. It is now a
 three-way branch, and a workflow carrying `problems` says "Load failed".
 
-#5: the "Canvas entry" tag rendered exactly when `modelVisible === false`, i.e. when the workflow is
+The second: the "Canvas entry" tag rendered exactly when `modelVisible === false`, i.e. when the workflow is
 hidden from the picker. The audit offered "invert the condition or rename the label"; the label was
 renamed to "Hidden from picker", because inverting a condition on a guess about intent changes
 behaviour, and this one does not.
 
 Both were one file away from the `components/layout` → `components/settings` move in #46, which is
-how they got found again — known issue #4 still pointed at the old path.
+how they got found again — the first of the two still pointed at the old path.
 
 ### One thing found, documented, not fixed
 
 `use-canvas-store` and `use-asset-store` both `JSON.parse` persisted state with no guard. A corrupt
 blob makes the parse throw, zustand swallows it into `onRehydrateStorage`, that listener ignores the
-error, and the app comes up with empty defaults over data that is still in IndexedDB. Recorded as
-known issue #12 rather than fixed here, because the half that matters — telling the user their saved
+error, and the app comes up with empty defaults over data that is still in IndexedDB. Recorded in the
+known-issues list rather than fixed here, because the half that matters — telling the user their saved
 state could not be read — is a product decision, and the parse half on its own changes nothing
 anybody can see.
 
@@ -7467,7 +7467,7 @@ request rather than on the client ("that is what allows a 10-minute video job"),
 `ReadHeaderTimeout`/`IdleTimeout` and no global write timeout for the same reason. Uploads are bounded twice
 (`MaxUploadBytes` per file, `ParseMultipart` stopping at the ceiling rather than spooling).
 
-**Docs brought back in line.** `docs/known-issues.md` #2's list of exported Go symbols with no caller was
+**Docs brought back in line.** The list of exported Go symbols with no caller in `docs/known-issues.md` was
 stale in two entries — `WithPublicBaseURL` and `OutputPath` are called by tests — and is now eleven, verified
 symbol by symbol; it also records why a `deadcode` scan cannot run here (`proxy.golang.org` unreachable).
 `README.md` and `docs/server.md` name the new file where they inventory the data directory.
@@ -13228,3 +13228,84 @@ demonstrated on the code before this entry with a temporary probe — the half d
 **Where** `internal/resource/jobs.go` (`installDir`, `installingSuffix`, `copyFile`, the two directory call sites;
 the skip in `installNodeLike` now says why its existence check can be trusted),
 `internal/resource/install_place_test.go`.
+
+
+## 375. A citation is answered by the record it names
+
+**Decision** `check:decisions` (`frontend/scripts/check-decisions.cjs`) resolves a `#N` against the record its own
+sentence names, and reads both records this tree keeps. A number with nothing beside it is asked of
+`docs/decisions.md`, whose numbers are addresses and are never renumbered (#287). A number written after the other
+file's name — `docs/known-issues.md #5`, or the words `known issue #5` — is asked of `docs/known-issues.md`, and
+of nothing else. The scan also reads three places it did not: `frontend/scripts`, the gates themselves, whose
+comments cite this record more densely than anything else in the tree does; `tools/`, which its sibling gate
+`check:comments` had been reading all along; and `README.md`.
+
+**Why the two records are different kinds of thing** A decisions number is good for as long as the entry stands:
+the file's rule is that an entry leaves when its subject is gone and nothing is renumbered, so a citation is a
+promise (#287, and the header). A known-issues number is a position in a list of open defects. Entries leave as
+they are fixed, and the file has been rewritten in one pass, which renumbered it. A citation to a position is true
+until the list changes.
+
+**What treating them alike cost, three times, silently**
+
+- `README.md` cited the entry that recorded the removal of the prompt-API settings tab. That entry left with the
+  twenty whose subjects had gone, and README — outside the scan — went on citing a number with no entry. It points
+  at #71 and #75 now, which is what that sentence means today.
+- `frontend/scripts/check-exports.cjs` excused a kept export by citing the entry that had recorded a settings tab's
+  removal — an entry that itself left the record when its subject was found absent. The reason the export is kept
+  is still true; only its number pointed nowhere, so the sentence keeps the reason and drops the number. This one
+  the gate cannot see, and the reason is its own rule: that text sits in a string, and a `#` in code is not a
+  citation. It was found by listing every number those scripts cite and asking the record about each.
+- #48 cited two known-issues numbers for the two resource-centre tags it fixed. Both numbers answered, and
+  answered wrongly: the two entries left the file (they are the defects #48 fixed), other entries took their
+  numbers, and today those numbers name the main-model override and the save queue. A citation that resolves to the
+  wrong entry is worse than one that resolves to nothing, because nothing about it reads as broken. #48 names the
+  two defects instead of numbering them; the same pass dropped a number from its third sentence, and one from
+  #247's account of a deadcode list that is no longer in that file. Naming the thing rather than citing its number
+  is what #344 already does for paths that no longer exist.
+
+**Where a numbered citation stays right** #373 cites `known issue #5` for the save that cannot be written when a
+page goes away, and entry 5 is exactly that. The rule is not that prose must speak around its own files: it is
+that a position is not an address, so such a citation is a claim about the list as it stands and has to be
+re-checked when the list changes. `docs/known-issues.md`'s header says so where whoever edits that file will read
+it — an entry that leaves leaves its number, the gap at #3 is kept, and a rewrite that moves the numbers rewrites
+every citation of them in the same commit.
+
+**Cost** One more file read per run, and one form to write carefully: prose about this record that puts the words
+for an issue-list entry beside a decisions number asks that number of the wrong file. The word form is matched
+anyway, not only the filename form, because the two read alike and a gate that answers one spelling passes the
+other quietly. The anchor reaches four characters at most, so a line that anchors one number to the issue list and
+then cites a number this record does not have claims only its own. And whoever writes this record, or a gate, is now
+inside the scan: a draft that quotes a deleted number, or spells out the shape of a citation in order to explain it,
+fails the gate it is describing. Naming what the number was, instead of writing it, is the form #341 already uses
+for a path that no longer exists, and it is what both the record and this gate's own header now do.
+
+**Rejected** Renumbering `docs/known-issues.md` to close the gap at #3: it would move the citations living in
+`frontend/src/lib/canvas/save-queue.ts`, its test and `tools/deadcode/main.go` for the look of tidy numbering, and
+moving numbers is what broke the four sentences above the first time. Removing the number from every known-issues
+citation in this record: #373's is the clearest way to point at an entry that is there. Leaving a citation's record
+to be inferred from the file it sits in: entries in each file cite the other, and the inference — a number is a
+decisions number — is exactly what let #48's wrong answers pass. Leaving `frontend/scripts` out of the scan because
+its comments narrate history: that is where the excused export with the deleted number was, and it cites this record
+more than any directory that was already read. Reading a string literal as prose so that case is caught too: the rule
+that a `#` in code is not a citation is what keeps every colour literal in the canvas out of this check, and one
+excused export does not buy its way back.
+
+**Tested** Two of the three were found by the widened scan, not by reading: on the tree before this entry it named
+the issue-list number that had left, and the README citation pointing at an entry this record no longer has, each
+with its file and line; it went green when those sentences were rewritten. The third sits inside a string, which the
+scan does not read, so it was found by listing every number those two scripts cite and asking the record about each.
+Five comments planted in a scanned path and then deleted
+show which record answers which form: a bare number this record does not have, and a line that anchors one number to
+the issue list before citing a number this record does not have, are both asked of this record — the second proves
+the anchor stops at its own citation and leaves the number beside it alone — while an issue-list citation pointing at
+the gap that list keeps, and a word-form citation of a number the list no longer holds, are asked of the other one.
+The first thing the wider scan caught was this gate's own header, which cited two entries the record had deleted,
+and the second was this entry, which quoted the numbers of the probes it describes until those sentences were
+rewritten. `tools/deadcode/main.go`'s two citations, which the old scan never read, answer. The record holds 339
+entries and the issue list 4; `npm run check`, `make check` and `make frontend-test` pass.
+
+**Where** `frontend/scripts/check-decisions.cjs` (both records, the named-record rule, and `frontend/scripts`,
+`tools/` and `README.md` added to the scan; its own header reworded), `frontend/scripts/check-exports.cjs` (an
+excused export whose number pointed nowhere), `docs/decisions.md` (#48 and #247: the sentences whose numbers moved),
+`docs/known-issues.md` (its header holds the numbering rule), `README.md` (a citation pointing at a deleted entry).
