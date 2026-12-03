@@ -6602,7 +6602,7 @@ it and do not poll the node", #326) and by the answer's fact about the run it st
 ## 226. The start script rebuilds the binaries too, not only the bundle
 
 **Decision** `./start.sh` runs `make build` when `bin/comfyloft-server` or `bin/comfyloft-mcp` is missing or
-older than `cmd/`, `internal/`, `go.mod`, `go.sum` or the `Makefile`. It is the rule #181 already applies to
+older than `cmd/`, `internal/`, `go.mod` or the `Makefile`. It is the rule #181 already applies to
 the canvas bundle, and it replaces the check that only asked whether the gateway binary existed.
 
 **Why** "Is the binary there" answers *has this ever been built*, not *is this the build this tree makes*.
