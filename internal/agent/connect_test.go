@@ -1,7 +1,6 @@
 package agent
 
 import (
-	"context"
 	"os"
 	"path/filepath"
 	"testing"
@@ -33,7 +32,7 @@ func TestListDoesNotWaitForASpawn(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		connected, err := sessions.Connect(context.Background(), "slow", SpawnOptions{Binary: path})
+		connected, err := sessions.Connect("slow", SpawnOptions{Binary: path})
 		if err == nil {
 			sessions.Close(connected.Session.ID, "test over")
 		}
@@ -61,7 +60,7 @@ func TestConcurrentConnectsFileOneSession(t *testing.T) {
 	errs := make(chan error, 2)
 	for range 2 {
 		go func() {
-			connected, err := sessions.Connect(context.Background(), "same", SpawnOptions{Binary: path})
+			connected, err := sessions.Connect("same", SpawnOptions{Binary: path})
 			if err != nil {
 				errs <- err
 				return
@@ -100,7 +99,7 @@ func TestConnectWhileATurnStreamsReadsTheState(t *testing.T) {
 	}
 	fs.watcher.waitFor(t, "the first delta", func(event Event) bool { return event.Type == "delta" })
 
-	connected, err := fs.sessions.Connect(context.Background(), fs.session.ID, SpawnOptions{})
+	connected, err := fs.sessions.Connect(fs.session.ID, SpawnOptions{})
 	if err != nil {
 		t.Fatalf("second connect: %v", err)
 	}

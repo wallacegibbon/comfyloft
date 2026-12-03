@@ -146,7 +146,7 @@ func (s *Server) handleAgentSocket(ctx *httpx.Ctx) error {
 		_ = send(agent.Event{Type: "error", Message: err.Error()})
 		return nil
 	}
-	connected, err := s.agentSessions.Connect(ctx.R.Context(), id, options)
+	connected, err := s.agentSessions.Connect(id, options)
 	if err != nil {
 		if s.logger != nil {
 			s.logger.Warn("agent: socket %q could not connect: %v", id, err)

@@ -1,7 +1,6 @@
 package agent
 
 import (
-	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
@@ -129,7 +128,11 @@ func NewSessions(log *logx.Logger) *Sessions {
 // Connect returns the agent filed under this name, starting one if there is none. Connecting twice is
 // the same as connecting once: a canvas has one agent. A page that comes back — a reload, a panel reopened,
 // a second tab — finds that same process, still working, and is handed the conversation it is holding.
-func (s *Sessions) Connect(ctx context.Context, id string, opts SpawnOptions) (Connected, error) {
+//
+// It takes no context on purpose. The wait below is for the agent's `ready`, and cancelling it would be the
+// page ending a process it does not own: the agent belongs to the conversation, and a socket that goes away
+// releases nothing and cancels nothing (#100).
+func (s *Sessions) Connect(id string, opts SpawnOptions) (Connected, error) {
 	if id == "" {
 		id = newSessionID()
 	}

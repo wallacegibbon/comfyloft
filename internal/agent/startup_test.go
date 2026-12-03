@@ -1,7 +1,6 @@
 package agent
 
 import (
-	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -20,7 +19,7 @@ func TestConnectFailsWithTheAgentsLastWords(t *testing.T) {
 	}
 
 	sessions := NewSessions(nil)
-	connected, err := sessions.Connect(context.Background(), "dying", SpawnOptions{Binary: path})
+	connected, err := sessions.Connect("dying", SpawnOptions{Binary: path})
 	if err == nil {
 		sessions.Close("dying", "test over")
 		t.Fatalf("connect reported success: %+v", connected)
@@ -44,7 +43,7 @@ func TestConnectFailsWhenTheAgentSaysNothing(t *testing.T) {
 		t.Fatalf("write fake agent: %v", err)
 	}
 	sessions := NewSessions(nil)
-	if _, err := sessions.Connect(context.Background(), "silent", SpawnOptions{Binary: path}); err == nil {
+	if _, err := sessions.Connect("silent", SpawnOptions{Binary: path}); err == nil {
 		sessions.Close("silent", "test over")
 		t.Fatal("connect reported success for an agent that never spoke")
 	} else if !strings.Contains(err.Error(), "ready") {

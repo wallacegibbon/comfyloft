@@ -1,7 +1,6 @@
 package agent
 
 import (
-	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -194,7 +193,7 @@ func openFakeSession(t *testing.T) fakeSession {
 
 	sessions := NewSessions(nil)
 	t.Cleanup(func() { sessions.Close("test", "test over") })
-	connected, err := sessions.Connect(context.Background(), "test", SpawnOptions{Binary: path})
+	connected, err := sessions.Connect("test", SpawnOptions{Binary: path})
 	if err != nil {
 		t.Fatalf("connect: %v", err)
 	}
@@ -510,7 +509,7 @@ func TestSessionKeepsTheCountItRestates(t *testing.T) {
 
 	// A page that reconnects asks the same session what it is, and is handed that statement, unchanged: the
 	// three numbers travel together because they were said together.
-	again, err := fs.sessions.Connect(context.Background(), "test", SpawnOptions{})
+	again, err := fs.sessions.Connect("test", SpawnOptions{})
 	if err != nil {
 		t.Fatalf("reconnect: %v", err)
 	}
@@ -679,7 +678,7 @@ func TestSessionWithoutAWatcherDropsTheEvents(t *testing.T) {
 	}
 	sessions := NewSessions(nil)
 	t.Cleanup(func() { sessions.Close("lonely", "test over") })
-	connected, err := sessions.Connect(context.Background(), "lonely", SpawnOptions{Binary: path})
+	connected, err := sessions.Connect("lonely", SpawnOptions{Binary: path})
 	if err != nil {
 		t.Fatalf("connect: %v", err)
 	}
@@ -750,7 +749,7 @@ func TestSessionLogsWhereItsTurnsGo(t *testing.T) {
 	sessions := NewSessions(logx.NewWithWriter("test", &logged))
 	t.Cleanup(func() { sessions.Close("test", "test over") })
 
-	connected, err := sessions.Connect(context.Background(), "test", SpawnOptions{Binary: path})
+	connected, err := sessions.Connect("test", SpawnOptions{Binary: path})
 	if err != nil {
 		t.Fatalf("connect: %v", err)
 	}
