@@ -1,5 +1,12 @@
 import { CanvasNodeType, type CanvasConnection, type CanvasNodeData, type ConnectionHandle, type ViewportTransform } from "@/types/canvas";
 
+/**
+ * The box that encloses a set of cards, in canvas coordinates.
+ *
+ * An empty list answers with `left: Infinity … bottom: -Infinity` rather than a zero-sized box: there is no
+ * honest box to draw around nothing, and only a caller that has to say something about an empty selection
+ * can know what to say instead.
+ */
 export function nodeBounds(nodes: CanvasNodeData[]) {
     return nodes.reduce(
         (acc, node) => ({

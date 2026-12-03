@@ -80,6 +80,7 @@ import {
     getConnectionTargetAnchor,
     getGroupWrapRect,
     movingIntoGroupIds,
+    nodeBounds,
     normalizeConnection,
     settleMoveMembership,
     withGroupMembers,
@@ -1410,15 +1411,7 @@ function InfiniteCanvasPage() {
         if (!clipboard?.nodes.length) return false;
 
         const center = getCanvasCenter();
-        const bounds = clipboard.nodes.reduce(
-            (acc, node) => ({
-                left: Math.min(acc.left, node.position.x),
-                top: Math.min(acc.top, node.position.y),
-                right: Math.max(acc.right, node.position.x + node.width),
-                bottom: Math.max(acc.bottom, node.position.y + node.height),
-            }),
-            { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity },
-        );
+        const bounds = nodeBounds(clipboard.nodes);
         const dx = center.x - (bounds.left + bounds.right) / 2;
         const dy = center.y - (bounds.top + bounds.bottom) / 2;
         const idMap = new Map<string, string>();
