@@ -37,11 +37,6 @@ export type GenerationRun = {
     generationContext: NodeGenerationContext;
     runController: AbortController;
     /**
-     * Filled in by whichever mode ran, so the caller's `catch` can put the nodes it created into the
-     * error state. It has to be mutable and it has to survive the mode returning early, which is why
-     * it is a field on the run rather than a return value.
-     */
-    /**
      * The agent that asked for this generation, if one did. It rides along to the run, which is where the
      * server keeps "who is waiting to be told" — the tool call that started this is answered long before
      * the run ends (docs/decisions.md #225).
@@ -125,11 +120,10 @@ export function useGenerationRuns(deps: GenerationRunDeps) {
     const imagePollIdsRef = useRef(new Set<string>());
 
     /**
-     * Run progress is the only source of the step ring for audio: the node is not a video task, so
-     * there is no preview stream to read steps from.
-     */
-    /**
      * What one poll tells the node about how far along it is.
+     *
+     * An image or an audio node is not a video task, so it has no preview stream to read steps from: run
+     * progress is the only source either one has for its ring.
      *
      * `resumed` is the server saying it re-attached to a run whose watching it had lost: the step count and
      * the previews came from the socket bound to the process that submitted, so there is nothing to show, and
