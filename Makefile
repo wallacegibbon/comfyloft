@@ -19,7 +19,9 @@ MCP_PKG     := ./cmd/comfyloft-mcp
 
 # The frontend is a separate npm project under frontend/. `build` stays Go-only on
 # purpose, so the bundle has its own entry points: `frontend-deps` installs,
-# `frontend` builds, `frontend-check` typechecks.
+# `frontend` builds, `frontend-check` typechecks, `frontend-test` runs its tests.
+# `check` covers the Go half only, and nothing here runs both halves' gates at once —
+# the canvas's own gate is `npm run check`, run from frontend/.
 FRONTEND_DIR   := frontend
 NPM            ?= npm
 FRONTEND_STAMP := $(FRONTEND_DIR)/node_modules/.package-lock.json
@@ -35,7 +37,7 @@ LDFLAGS := -s -w
 export CGO_ENABLED := 0
 
 .DEFAULT_GOAL := build
-.PHONY: build run test test-race test-v vet fmt fmt-check lint check check-full deadcode verify-static size clean tidy frontend frontend-deps frontend-check frontend-clean help
+.PHONY: build run test test-race test-v vet fmt fmt-check lint check check-full deadcode verify-static size clean tidy frontend frontend-deps frontend-check frontend-test frontend-clean help
 
 build: ## Compile both binaries into bin/
 	@mkdir -p $(BIN_DIR)
@@ -64,14 +66,19 @@ frontend-check: ## Typecheck the frontend sources (tsc --noEmit)
 	@$(MAKE) --no-print-directory frontend-deps
 	cd $(FRONTEND_DIR) && $(NPM) run typecheck
 
+# The canvas's tests are pure functions under frontend/tests: no browser, no bundle. They are not part of
+# `check`, which is the Go half's gate; this target is the Makefile's door to them, so the whole set of
+# commands a change needs is readable from one file (docs/server.md, Testing).
+frontend-test: ## Run the canvas's unit tests (vitest)
+	@$(MAKE) --no-print-directory frontend-deps
+	cd $(FRONTEND_DIR) && $(NPM) test
+
 frontend-clean: ## Remove the frontend build output
 	rm -rf $(FRONTEND_DIR)/dist
 
 test: ## Run the test suite
 	$(GO) test $(PKGS)
 
-# The race detector needs cgo, so this target re-enables it for the test binary
-# only. The shipped server stays CGO_ENABLED=0 and fully static.
 # The Go half of frontend/scripts/check-exports.cjs: an exported identifier nothing outside its own file can
 # reach, and a private function nothing but its own declaration mentions. `go vet` does not look at reachability,
 # and no gate here runs a linter that would, so without this a function whose last caller a refactor removed
@@ -79,6 +86,8 @@ test: ## Run the test suite
 deadcode: ## Fail if a Go identifier is reachable only from its own file (exported) or its own body (private)
 	@$(GO) run ./tools/deadcode
 
+# The race detector needs cgo, so this target re-enables it for the test binary
+# only. The shipped server stays CGO_ENABLED=0 and fully static.
 test-race: ## Run the test suite with the race detector (needs a C toolchain)
 	CGO_ENABLED=1 $(GO) test -race $(PKGS)
 

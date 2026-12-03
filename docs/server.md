@@ -675,10 +675,11 @@ Two things stay Chinese on purpose, because they are _data_ rather than messagin
 ## Testing
 
 ```bash
-make check        # gofmt check + go vet + the suite + the dead-export check
-make test-race    # the same suite under the race detector (needs a C toolchain)
+make check            # gofmt check + go vet + the suite + the dead-export check
+make test-race        # the same suite under the race detector (needs a C toolchain)
 make verify-static
-cd frontend && npm run check && npx vitest run     # the canvas
+make frontend-test    # the canvas's unit tests (vitest, no browser)
+cd frontend && npm run check
 ```
 
 The suite covers binding application, LoRA injection, Qwen's `图片N` renumbering and the
