@@ -156,6 +156,12 @@ func (s *Store) Sweep(id string, extra []string, grace time.Duration) (SweepResu
 			continue
 		}
 		if err := os.Remove(filepath.Join(s.root, loaded.ID, FilesName, file.Name())); err != nil {
+			if os.IsNotExist(err) {
+				// Another sweep reached it first. Every save starts one, and a canvas can be saved by two
+				// tabs, or by a person and the agent's own tool. The file is gone, which is what this sweep
+				// wanted — the rest of the directory is still its business, so this is not a reason to stop.
+				continue
+			}
 			return result, err
 		}
 		result.Removed = append(result.Removed, file.Name())
