@@ -4,8 +4,11 @@
 // adapter guide. This file is the codec only; spawn.go owns the process, run.go the request.
 //
 // The same codec exists in AlayaCore and in the AlayaFace backend, which is where this one comes
-// from. Three copies drift, so message_version is checked at startup (see run.go) rather than
-// assumed: a frame shape that moved would otherwise surface as a nonsense parse at the worst moment.
+// from. Three copies drift, so the agent's `SM version` frame is read rather than assumed: it is kept
+// with the model list and carried to the page on the `models` event (`internal/agent/events.go`), where a
+// number that moved is visible instead of surfacing as a nonsense parse at the worst moment. Nothing here
+// refuses an agent for a version number — what keeps this codec working across one is that it only
+// implements the frames it reads, and reads unknown ones as silence.
 package agent
 
 import (
