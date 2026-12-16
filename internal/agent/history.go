@@ -86,14 +86,14 @@ func (t *transcript) keepCall(frame *Frame) {
 	t.frames = append(t.frames, *frame)
 }
 
-// joinCall is two frames of one call, when they are one: same `call_id`, both objects.
+// joinCall is two frames of one call, when they are one: same `call-id`, both objects.
 func joinCall(previous, next *Frame) (Frame, bool) {
 	var first, second map[string]json.RawMessage
 	if json.Unmarshal([]byte(previous.Value), &first) != nil || json.Unmarshal([]byte(next.Value), &second) != nil {
 		return Frame{}, false
 	}
 	var left, right struct {
-		CallID string `json:"call_id"`
+		CallID string `json:"call-id"`
 	}
 	if json.Unmarshal([]byte(previous.Value), &left) != nil || json.Unmarshal([]byte(next.Value), &right) != nil {
 		return Frame{}, false

@@ -13309,3 +13309,117 @@ entries and the issue list 4; `npm run check`, `make check` and `make frontend-t
 `tools/` and `README.md` added to the scan; its own header reworded), `frontend/scripts/check-exports.cjs` (an
 excused export whose number pointed nowhere), `docs/decisions.md` (#48 and #247: the sentences whose numbers moved),
 `docs/known-issues.md` (its header holds the numbering rule), `README.md` (a citation pointing at a deleted entry).
+
+## 376. The agent's words are hyphenated, and a file written in the older ones is still read
+
+**Decision** Everything this tree says to AlayaCore or reads back from it is in the vocabulary the installed
+agent speaks — `message_version` 22 (`v0.116.0`): `internal/agent` writes `command-id`, `model-load` and
+`cancel keep-steering`, and reads `model-list`, `notice`, `in-progress`, `call-id`, `is-error` and a `CO`
+failure's `result.text`. `internal/agentconf` writes `model.conf` in the same spelling — `protocol-type`,
+`base-url`, `api-key`, `model-id`, `reasoning-0/1/2`, `serial-tool-calls`, `input-modalities` — and validates
+against the four protocols AlayaCore dispatches on, matched exactly. The preferences form offers those four
+(`MODEL_PROTOCOLS`, `frontend/src/lib/agent-models.ts`), and the request body of `PUT /api/agent/models` keeps
+being the file's shape, so its keys are hyphenated too.
+
+**Why it had to change** Two generations moved and neither keeps a compatibility layer. v21 renamed three wire
+strings (`notify` → `notice`, the tool question's SM type, `:video_config` → its setter) and gave every
+human-readable line one name. v22 hyphenated every name the project invents — `model.conf` had snake_case keys
+beside `mcp.conf`'s kebab-case ones — renamed `model_name` to `model-id` (it is the identifier the endpoint
+resolves, beside the label a person reads), and made the protocol values name a wire rather than a vendor:
+`openai` is `openai-chat-completions`, `anthropic` is `anthropic-messages`, and two protocols were added.
+AlayaCore ships a script for the file and no aliases for the wire.
+
+**What each old name costs, and how it was found** Almost none of it is loud, which is why the fakes matter more
+than the code: a frame whose field is not there decodes to a zero, and a zero looks like an answer.
+
+- `in_progress` unread → a task's end is never seen, so every turn runs for ever and the panel counts up.
+- `call_id` unread → `toolCall`/`toolResult` reject the frame (their check is an empty id), so a built-in tool
+  call and its result stop being drawn.
+- `command_id` unread → a cancel's answer matches no command, and a prompt the agent held and dropped never
+  comes back.
+- `result.message` unread → a refused command is relayed with no line, which is the sentence the panel prints.
+- `notify` unmatched → notices are dropped, and "Summarizing conversation…" never reaches the page.
+- The file's keys unread → **every** block is refused at load, and a file whose every block is refused ends the
+  process: measured on `v0.116.0`, each old key is reported as `unknown config key`, the block is skipped for a
+  missing required field, and the run ends with "All models were rejected due to configuration errors".
+
+One of these was caught by a test rather than by reading: `internal/agent/spawn_test.go` runs the real binary
+when it is on `PATH`, and it asserted `message_version` and `core_version`, which the version frame now spells
+`message-version` and `core-version`. The rest were the fakes' — every fake agent in this tree speaks the wire,
+so each one had to be rewritten to the new vocabulary, and the tests that assert a frame's fields read the same
+names back.
+
+**Why the older spelling of the file is read rather than refused** AlayaCore keeps no compatibility layer for
+its own file and tells the operator to run its script. This tree is not that operator's shell: the models
+editor is the one place a broken `model.conf` can be repaired from (#363), and a reader that could not see the
+models in an existing file would leave every save refused for a field the form cannot fill — the operator would
+have to reach for a text editor, which is the state #363 exists to end. So `beforeV22` in `internal/agentconf`
+maps each older key to the setting it was, the value is read as it was, the block is told once that it is in the
+older spelling, and the next save writes one spelling and not two. A key is a rename of one setting; a
+*value* is not, so `openai` stays `openai` in the model, is reported as a protocol AlayaCore does not know, and
+the form shows the wire it meant (`protocolOf` maps the two vendor words) rather than silently choosing one.
+
+**Why the protocol is matched exactly** v22 compares the word as written (`protocol.KnownProtocolType` there)
+where it used to lowercase it first. A copy that kept lowercasing would accept `OpenAI-Chat-Completions` and
+write a file the agent refuses, which is the one failure this validation exists to prevent. The four names are
+listed once (`protocolTypes`) and the form's list is the same four, so a fifth protocol arrives in two places
+that a test can point at rather than in a string per surface.
+
+**What is deleted with the deferral** `:model_load` used to be refused mid-task, so a save during a generation
+was remembered and sent when the turn ended. AlayaCore stopped refusing it: the model is a snapshot a task
+carries, so a switch lands on the next prompt and the answer being written keeps the model it started with.
+`reloadPending`, `takeReload` and the pump's branch at the end of a turn go with it (#363's "Why `model_load` is
+deferred rather than forced" is amended here), and `ReloadModels` returns nothing, because there is no longer a
+case where it does not go out. Waiting would now buy a canvas a stale address and a stale key for the length of
+a generation, which is the harm the deferral was avoiding.
+
+**What does not move** The page keeps its own vocabulary: an event is `reasoning_level` while the frame is
+`reasoning-level`, and `stateEvent` in `internal/agent/run.go` is the one word where the two part — a rename on
+the far side of a relay is not something a page absorbs. `mcp.conf` was already kebab-case, so the bridge's file
+is untouched. The command-line flags did not move either (`--rawio`, `--builtin-tools`, `--session`,
+`--auto-summarize`). The canvas's own MCP tool names are this project's, and a server's own tool name reaches
+the model unsanitized, so `list_nodes` and the rest still arrive as they are — only the separator AlayaCore puts
+in front of them changed (`canvas--list_nodes`).
+
+**Cost** A file the operator wrote by hand in the older spelling keeps its comment lines and gains none: the
+rewrite is on the next save, and until then the editor shows the models with a note naming the spelling. The
+note is one sentence per block rather than one per line, so a block with eleven old keys says it once. A
+protocol value the form does not know is still shown as the file spells it in the model list, because that is
+what the model is set to. And a conversation file written by an older build does not load: AlayaCore's loader
+demands its own `message-version`, so a canvas whose `session.alaya` was saved before this reads as a startup
+failure with the mismatch on stderr. Nothing here reads or rewrites that file — it is the agent's (#178) — and
+the way through is the one its loader names: move it aside, and the canvas starts a conversation of its own.
+
+**Rejected** Sending both spellings of every key on the way out, so an older agent still works: the file would
+carry one setting twice and the older agent is the one that is gone. Translating the protocol *values* in the
+reader as well as the keys: a value is a setting the operator chose, and choosing `openai-chat-completions` for
+them is the form's job, where it is on screen and reversible. Refusing to read the older file and naming the
+script to run: it makes the repair path a shell command in another repository. Keeping the deferral and
+rewriting its comment: the reason it gives would be false, and the machinery exists for a constraint that is
+gone. Renaming the canvas's MCP tools to hyphens: they are this project's names, nothing rejects them, and the
+diff would run through the canvas's tool registry, its prompts and its tests for a rule this project does not
+write.
+
+**Tested** `make check` (fmt, vet, `go test` over every package, deadcode) and `npm run check` (i18n, exports,
+decisions, comment names, prettier, `tsc --noEmit`); `npx vitest run` 722 and `npm run build`. The version frame
+was read off the installed binary rather than assumed — `spawn_test.go` spawns `alayacore` from `PATH` and asks
+it, which is what named the two fields it now spells with hyphens. The file was measured through three runs of
+the real agent on one directory: a block in the older spelling, reported key by key and skipped; the same block
+with its keys converted by `internal/agentconf` and its value still `openai`, refused with the sentence
+`agentconf` says too (`unknown protocol-type "openai" (expected one of …)`, which is the agent's own wording and
+this copy's); and that same file with `openai-chat-completions`, which loads and is announced as a
+`model-list` frame carrying the hyphenated fields. The `model.conf` rewrite is pinned both ways
+(`internal/agentconf`): an older block reads into the same fields, is reported once, and comes back out with
+only the current keys, and a block stating both spellings keeps the first and says so. Not exercised in a
+browser against a live agent: the turn, the tool rows and the models editor were read through the fakes and
+through the real binary's startup frames.
+
+**Where** `internal/agent` (`events.go` every payload and SM type it reads, `run.go` the frames it writes and
+`stateEvent`, `sessions.go` the reload and the cancel's frame, `history.go`, `spawn.go` the key redaction),
+`internal/agentconf` (`models.go` the keys, `beforeV22`, the four protocols and the exact match),
+`internal/server` (`routes_models.go` the request body and the reload, `routes_agent.go` `read-file`),
+`frontend/src/lib/agent-models.ts` (`MODEL_PROTOCOLS`, `protocolOf`, the request body),
+`frontend/src/services/api` (`agent.ts`, `agent-models.ts`), `frontend/src/components/settings` (the protocol
+select and its labels), `frontend/src/lib/canvas/tool-argument.ts` (the built-in tools' names and arguments),
+`frontend/src/i18n/locales` (four protocol labels, and the modality note), `frontend/scripts/check-i18n.cjs`,
+`docs/server.md`, `docs/known-issues.md` (the tool-confirmation entry's names).

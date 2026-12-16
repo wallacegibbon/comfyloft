@@ -3,7 +3,7 @@ package server
 // The model editor, through the HTTP layer: the file it reads and writes, and the one thing it asks an
 // agent for.
 //
-// `model.conf` is the list — there is no command that takes one (AlayaCore's v19 removed `:model_sync`) — so
+// `model.conf` is the list — there is no command that takes one (AlayaCore's v19 removed `:model-sync`) — so
 // these tests are about the file: that an edit keeps what the page was never shown, that a file this server
 // writes is a file that loads, and that a running agent is told to read it again without the editor ever
 // having to start one.
@@ -23,22 +23,22 @@ import (
 // theOperatorModels is a `model.conf` as a person writes one: two models with keys, a reasoning block, token
 // caps, a comment, and a key this build does not know (which a newer AlayaCore might).
 const theOperatorModels = `name: "V100 / Qwen"
-protocol_type: "openai"
-base_url: "http://172.16.9.7:9999/v1"
-api_key: "sk-one"
-model_name: "qwen3.8-27b"
-context_limit: 262144
-max_tokens: 65536
+protocol-type: "openai-chat-completions"
+base-url: "http://172.16.9.7:9999/v1"
+api-key: "sk-one"
+model-id: "qwen3.8-27b"
+context-limit: 262144
+max-tokens: 65536
 ---
 # the model kept below is the one with the blocks and the line this build does not know
 name: "DeepSeek / Flash"
-protocol_type: "openai"
-base_url: "https://api.deepseek.com"
-api_key: "sk-two"
-model_name: "deepseek-flash"
-reasoning_1: {"reasoning_effort":"medium"}
-serial_tool_calls: true
-input_modalities: []
+protocol-type: "openai-chat-completions"
+base-url: "https://api.deepseek.com"
+api-key: "sk-two"
+model-id: "deepseek-flash"
+reasoning-1: {"reasoning_effort":"medium"}
+serial-tool-calls: true
+input-modalities: []
 future_option: "kept"
 `
 
@@ -97,7 +97,7 @@ func TestTheModelEditorNeedsNoAgent(t *testing.T) {
 		t.Fatalf("models = %v, want the two in the file", models)
 	}
 	first := models[0]
-	if first["id"] != float64(1) || first["name"] != "V100 / Qwen" || first["modelName"] != "qwen3.8-27b" {
+	if first["id"] != float64(1) || first["name"] != "V100 / Qwen" || first["modelId"] != "qwen3.8-27b" {
 		t.Errorf("first model = %v", first)
 	}
 	if first["hasKey"] != true || first["maxTokens"] != float64(65536) {
@@ -111,7 +111,7 @@ func TestTheModelEditorNeedsNoAgent(t *testing.T) {
 		t.Errorf("an empty declaration came out as %v", models[1]["inputModalities"])
 	}
 	if models[1]["serialToolCalls"] != true {
-		t.Errorf("serial_tool_calls came out as %v", models[1]["serialToolCalls"])
+		t.Errorf("serial-tool-calls came out as %v", models[1]["serialToolCalls"])
 	}
 	// The one line this build does not write is reported as a note and left where it is: a newer AlayaCore may
 	// read it, and deleting it is this server's call to make only if nobody can use it.
@@ -122,12 +122,12 @@ func TestTheModelEditorNeedsNoAgent(t *testing.T) {
 	// The page keeps the second model, renames it, and adds one of its own with a key.
 	body := map[string]any{"models": []any{
 		map[string]any{
-			"id": 2, "name": "DeepSeek / renamed", "protocol_type": "openai",
-			"base_url": "https://api.deepseek.com", "model_name": "deepseek-flash",
+			"id": 2, "name": "DeepSeek / renamed", "protocol-type": "openai-chat-completions",
+			"base-url": "https://api.deepseek.com", "model-id": "deepseek-flash",
 		},
 		map[string]any{
-			"name": "New / Claude", "protocol_type": "anthropic", "base_url": "https://api.anthropic.com",
-			"model_name": "claude-haiku-4", "api_key": "sk-new", "context_limit": 200000,
+			"name": "New / Claude", "protocol-type": "anthropic-messages", "base-url": "https://api.anthropic.com",
+			"model-id": "claude-haiku-4", "api-key": "sk-new", "context-limit": 200000,
 		},
 	}}
 	status, payload = doJSON(t, server.Client(), http.MethodPut, server.URL+"/api/agent/models", body)
@@ -145,7 +145,7 @@ func TestTheModelEditorNeedsNoAgent(t *testing.T) {
 	file := string(written)
 	// The kept model: the page's name, and the key, the reasoning block, the tool-call mode, the declaration
 	// and the unknown line it never saw.
-	for _, want := range []string{`name: "DeepSeek / renamed"`, `api_key: "sk-two"`, `reasoning_1: {"reasoning_effort":"medium"}`, "serial_tool_calls: true", `future_option: "kept"`, "input_modalities: []"} {
+	for _, want := range []string{`name: "DeepSeek / renamed"`, `api-key: "sk-two"`, `reasoning-1: {"reasoning_effort":"medium"}`, "serial-tool-calls: true", `future_option: "kept"`, "input-modalities: []"} {
 		if !strings.Contains(file, want) {
 			t.Errorf("the kept model lost %q:\n%s", want, file)
 		}
@@ -155,7 +155,7 @@ func TestTheModelEditorNeedsNoAgent(t *testing.T) {
 		t.Errorf("a deleted model survived:\n%s", file)
 	}
 	// The new one, with the key that was typed.
-	for _, want := range []string{`name: "New / Claude"`, `api_key: "sk-new"`, `context_limit: 200000`, `protocol_type: "anthropic"`} {
+	for _, want := range []string{`name: "New / Claude"`, `api-key: "sk-new"`, `context-limit: 200000`, `protocol-type: "anthropic-messages"`} {
 		if !strings.Contains(file, want) {
 			t.Errorf("the new model is missing %q:\n%s", want, file)
 		}
@@ -176,15 +176,15 @@ func TestTheModelEditorNeedsNoAgent(t *testing.T) {
 }
 
 // TestSavingModelsReloadsALiveAgent: a running process holds the list it read at startup, so a write is
-// followed by `:model_load` — and what that process says afterwards is what the canvas is shown.
+// followed by `:model-load` — and what that process says afterwards is what the canvas is shown.
 func TestSavingModelsReloadsALiveAgent(t *testing.T) {
 	server, _ := startModelServer(t)
 	conn := openSocket(t, server, canvasSession(t, server))
 
 	status, payload := doJSON(t, server.Client(), http.MethodPut, server.URL+"/api/agent/models", map[string]any{
 		"models": []any{
-			map[string]any{"id": 1, "name": "V100 / Qwen", "protocol_type": "openai", "base_url": "http://172.16.9.7:9999/v1", "model_name": "qwen3.8-27b"},
-			map[string]any{"id": 2, "name": "DeepSeek / Flash", "protocol_type": "openai", "base_url": "https://api.deepseek.com", "model_name": "deepseek-flash"},
+			map[string]any{"id": 1, "name": "V100 / Qwen", "protocol-type": "openai-chat-completions", "base-url": "http://172.16.9.7:9999/v1", "model-id": "qwen3.8-27b"},
+			map[string]any{"id": 2, "name": "DeepSeek / Flash", "protocol-type": "openai-chat-completions", "base-url": "https://api.deepseek.com", "model-id": "deepseek-flash"},
 		},
 	})
 	if status != http.StatusOK {
@@ -209,10 +209,10 @@ func TestSavingModelsReloadsALiveAgent(t *testing.T) {
 	// answer to this command: the log line is written before the frames it precedes.
 	raw, err := os.ReadFile(os.Getenv("FAKE_LOAD_LOG"))
 	if err != nil {
-		t.Fatalf("the agent received no model_load: %v", err)
+		t.Fatalf("the agent received no model-load: %v", err)
 	}
-	if !strings.Contains(string(raw), `"name":"model_load"`) {
-		t.Fatalf("the agent was sent %q, want model_load", raw)
+	if !strings.Contains(string(raw), `"name":"model-load"`) {
+		t.Fatalf("the agent was sent %q, want model-load", raw)
 	}
 }
 
@@ -225,7 +225,7 @@ func TestAnEditReplacesOnlyWhatItSays(t *testing.T) {
 	// nothing said at all, so everything it has stays — key, caps, and the block the page never opened.
 	save := map[string]any{"models": []any{
 		map[string]any{"id": 1},
-		map[string]any{"id": 2, "api_key": "sk-rotated", "reasoning_1": nil, "input_modalities": []any{}},
+		map[string]any{"id": 2, "api-key": "sk-rotated", "reasoning-1": nil, "input-modalities": []any{}},
 	}}
 	status, payload := doJSON(t, server.Client(), http.MethodPut, server.URL+"/api/agent/models", save)
 	if status != http.StatusOK {
@@ -244,19 +244,19 @@ func TestAnEditReplacesOnlyWhatItSays(t *testing.T) {
 	}
 	file := string(written)
 	// The first model is untouched: a page that says nothing about a field does not clear it.
-	for _, want := range []string{`api_key: "sk-one"`, "max_tokens: 65536"} {
+	for _, want := range []string{`api-key: "sk-one"`, "max-tokens: 65536"} {
 		if !strings.Contains(file, want) {
 			t.Errorf("an untouched model lost %q:\n%s", want, file)
 		}
 	}
 	// The second: the key replaced, the block gone, the declaration now empty, and the rest as it was.
-	if !strings.Contains(file, `api_key: "sk-rotated"`) || strings.Contains(file, `api_key: "sk-two"`) {
+	if !strings.Contains(file, `api-key: "sk-rotated"`) || strings.Contains(file, `api-key: "sk-two"`) {
 		t.Errorf("the key was not replaced:\n%s", file)
 	}
-	if strings.Contains(file, "reasoning_1") {
+	if strings.Contains(file, "reasoning-1") {
 		t.Errorf("a cleared block is still in the file:\n%s", file)
 	}
-	if !strings.Contains(file, "input_modalities: []") {
+	if !strings.Contains(file, "input-modalities: []") {
 		t.Errorf("an empty declaration did not survive as one:\n%s", file)
 	}
 	if !strings.Contains(file, `future_option: "kept"`) {
@@ -271,14 +271,14 @@ func TestSavingModelsRefusesWhatAlayaCoreWouldSkip(t *testing.T) {
 	server, configDir := startModelServer(t)
 
 	for name, body := range map[string]map[string]any{
-		"unknown protocol":           {"models": []any{map[string]any{"name": "x", "protocol_type": "ollama", "base_url": "http://h/v1", "model_name": "m"}}},
-		"no address":                 {"models": []any{map[string]any{"name": "x", "protocol_type": "openai", "model_name": "m"}}},
-		"address is a host and port": {"models": []any{map[string]any{"name": "x", "protocol_type": "openai", "base_url": "localhost:11434", "model_name": "m"}}},
-		"no model name":              {"models": []any{map[string]any{"name": "x", "protocol_type": "openai", "base_url": "http://h/v1"}}},
-		"unknown media":              {"models": []any{map[string]any{"name": "x", "protocol_type": "openai", "base_url": "http://h/v1", "model_name": "m", "input_modalities": []any{"vision"}}}},
+		"unknown protocol":           {"models": []any{map[string]any{"name": "x", "protocol-type": "ollama", "base-url": "http://h/v1", "model-id": "m"}}},
+		"no address":                 {"models": []any{map[string]any{"name": "x", "protocol-type": "openai-chat-completions", "model-id": "m"}}},
+		"address is a host and port": {"models": []any{map[string]any{"name": "x", "protocol-type": "openai-chat-completions", "base-url": "localhost:11434", "model-id": "m"}}},
+		"no model name":              {"models": []any{map[string]any{"name": "x", "protocol-type": "openai-chat-completions", "base-url": "http://h/v1"}}},
+		"unknown media":              {"models": []any{map[string]any{"name": "x", "protocol-type": "openai-chat-completions", "base-url": "http://h/v1", "model-id": "m", "input-modalities": []any{"vision"}}}},
 		"one name twice": {"models": []any{
-			map[string]any{"name": "same", "protocol_type": "openai", "base_url": "http://h/v1", "model_name": "m"},
-			map[string]any{"name": "same", "protocol_type": "openai", "base_url": "http://h2/v1", "model_name": "m2"},
+			map[string]any{"name": "same", "protocol-type": "openai-chat-completions", "base-url": "http://h/v1", "model-id": "m"},
+			map[string]any{"name": "same", "protocol-type": "openai-chat-completions", "base-url": "http://h2/v1", "model-id": "m2"},
 		}},
 	} {
 		status, payload := doJSON(t, server.Client(), http.MethodPut, server.URL+"/api/agent/models", body)
@@ -300,12 +300,12 @@ func TestSavingModelsRefusesWhatAlayaCoreWouldSkip(t *testing.T) {
 	// with the field named.
 	status, payload := doJSON(t, server.Client(), http.MethodPut, server.URL+"/api/agent/models", map[string]any{
 		"models": []any{map[string]any{
-			"id": 1, "name": "V100 / Qwen", "protocol_type": "openai",
-			"base_url": "http://172.16.9.7:9999/v1", "model_name": "qwen3.8-27b",
-			"reasoning_1": "{\"reasoning_effort\":\"high\"}",
+			"id": 1, "name": "V100 / Qwen", "protocol-type": "openai-chat-completions",
+			"base-url": "http://172.16.9.7:9999/v1", "model-id": "qwen3.8-27b",
+			"reasoning-1": "{\"reasoning_effort\":\"high\"}",
 		}},
 	})
-	if encoded, _ := json.Marshal(payload); status != http.StatusBadRequest || !strings.Contains(string(encoded), "reasoning_1") {
+	if encoded, _ := json.Marshal(payload); status != http.StatusBadRequest || !strings.Contains(string(encoded), "reasoning-1") {
 		t.Fatalf("a block that is not an object answered %d: %v", status, payload)
 	}
 }
@@ -315,7 +315,7 @@ func TestSavingModelsRefusesWhatAlayaCoreWouldSkip(t *testing.T) {
 func TestSavingModelsRefusesAnIdTheFileDoesNotHave(t *testing.T) {
 	server, _ := startModelServer(t)
 	status, payload := doJSON(t, server.Client(), http.MethodPut, server.URL+"/api/agent/models", map[string]any{
-		"models": []any{map[string]any{"id": 9, "name": "x", "protocol_type": "openai", "base_url": "http://h/v1", "model_name": "m"}},
+		"models": []any{map[string]any{"id": 9, "name": "x", "protocol-type": "openai-chat-completions", "base-url": "http://h/v1", "model-id": "m"}},
 	})
 	if status != http.StatusConflict {
 		t.Fatalf("status = %d, want 409: %v", status, payload)
@@ -329,10 +329,10 @@ func TestAFileThisBuildCannotFullyReadIsShownAndRepaired(t *testing.T) {
 	server, configDir := startModelServer(t)
 	broken := `# a note that stays
 name: "one"
-protocol_type: "openai"
-base_url: "http://h/v1"
-model_name: "m"
-context_limit: 262144k
+protocol-type: "openai-chat-completions"
+base-url: "http://h/v1"
+model-id: "m"
+context-limit: 262144k
 this line has no colon
 `
 	if err := os.WriteFile(filepath.Join(configDir, "model.conf"), []byte(broken), 0o644); err != nil {
@@ -351,14 +351,14 @@ this line has no colon
 		t.Fatalf("problems = %v, want the value and the line named", problems)
 	}
 	joined := problems[0].(string) + " / " + problems[1].(string)
-	if !strings.Contains(joined, "context_limit") || !strings.Contains(joined, "key: value") {
+	if !strings.Contains(joined, "context-limit") || !strings.Contains(joined, "key: value") {
 		t.Fatalf("problems = %q, want the two lines named", joined)
 	}
 
 	// Saving the entry: the note stays, the two unusable lines do not, and the field the page did not state is
 	// not invented — an entry edited for its name is not an entry with a context limit of zero.
 	save := map[string]any{"models": []any{map[string]any{
-		"id": 1, "name": "renamed", "protocol_type": "openai", "base_url": "http://h/v1", "model_name": "m",
+		"id": 1, "name": "renamed", "protocol-type": "openai-chat-completions", "base-url": "http://h/v1", "model-id": "m",
 	}}}
 	status, payload = doJSON(t, server.Client(), http.MethodPut, server.URL+"/api/agent/models", save)
 	if status != http.StatusOK {
@@ -375,7 +375,7 @@ this line has no colon
 	if !strings.Contains(file, `name: "renamed"`) || !strings.Contains(file, "# a note that stays") {
 		t.Errorf("the edit or the note was lost:\n%s", file)
 	}
-	for _, gone := range []string{"262144k", "this line has no colon", "context_limit"} {
+	for _, gone := range []string{"262144k", "this line has no colon", "context-limit"} {
 		if strings.Contains(file, gone) {
 			t.Errorf("%q is still in the file after a save:\n%s", gone, file)
 		}

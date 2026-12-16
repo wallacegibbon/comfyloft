@@ -14,11 +14,11 @@ func TestAutoSummarizeIsAFlagOnlyWhenAskedFor(t *testing.T) {
 		threshold int
 		want      string
 	}{
-		{threshold: 0, want: "--rawio --builtin-tools=read_file"},
-		{threshold: 65, want: "--rawio --builtin-tools=read_file --auto-summarize=65"},
-		{threshold: 100, want: "--rawio --builtin-tools=read_file --auto-summarize=100"},
+		{threshold: 0, want: "--rawio --builtin-tools=read-file"},
+		{threshold: 65, want: "--rawio --builtin-tools=read-file --auto-summarize=65"},
+		{threshold: 100, want: "--rawio --builtin-tools=read-file --auto-summarize=100"},
 	} {
-		args := SpawnOptions{Tools: "read_file", AutoSummarize: tc.threshold}.args()
+		args := SpawnOptions{Tools: "read-file", AutoSummarize: tc.threshold}.args()
 		if got := strings.Join(args, " "); got != tc.want {
 			t.Errorf("threshold %d: args = %q, want %q", tc.threshold, got, tc.want)
 		}

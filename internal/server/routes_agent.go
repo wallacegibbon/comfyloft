@@ -21,7 +21,7 @@ import (
 // canvas's — inside that canvas.
 //
 // Nothing here edits the agent's configuration: the model list is a file, read and written by
-// `routes_models.go`, and `:model_load` is what tells a running agent to read it again.
+// `routes_models.go`, and `:model-load` is what tells a running agent to read it again.
 func (s *Server) routesAgent(mux *http.ServeMux) {
 	s.route(mux, "GET /api/agent/socket/{session}", s.handleAgentSocket)
 	s.route(mux, "DELETE /api/agent/session/{session}", s.handleAgentSessionDelete)
@@ -64,7 +64,7 @@ func (s *Server) handleAgentSessionDelete(ctx *httpx.Ctx) error {
 // agentOptions is what every spawn needs. The wording (skills) and the tools are passed through from
 // configuration: the server has no opinion about either.
 //
-// Every spawn gets the same options, and `read_file` is the only tool: the H3 prompt rewrite works by
+// Every spawn gets the same options, and `read-file` is the only tool: the H3 prompt rewrite works by
 // reading a `SKILL.md`, and an agent that could not read one could not load a skill at all. Nothing
 // here can hand itself a shell.
 func (s *Server) agentOptions() agent.SpawnOptions {
@@ -72,7 +72,7 @@ func (s *Server) agentOptions() agent.SpawnOptions {
 		Binary:     s.cfg.AgentBin,
 		ConfigPath: s.cfg.AgentConfigPath,
 		Skills:     s.cfg.AgentSkills,
-		Tools:      "read_file",
+		Tools:      "read-file",
 		// The context threshold for summarizing (`AGENT_AUTO_SUMMARIZE`) is the one number the operator may
 		// set that AlayaCore cannot read from its own config file. 0 leaves the flag off entirely. What the
 		// server says about its own tools is not a flag: it is served on the MCP endpoint, which is where
@@ -89,7 +89,7 @@ type socketMessage struct {
 	Images  []string `json:"images"`
 	Command string   `json:"command"`
 	// Args is what a command carries, and — for a cancel — the one optional word AlayaCore accepts there
-	// (`keep_steering`). It is forwarded unchanged either way; the server does not read it.
+	// (`keep-steering`). It is forwarded unchanged either way; the server does not read it.
 	Args   string `json:"args"`
 	Cancel bool   `json:"cancel"`
 	// ToolResult is the canvas answering a `tool` event: what running the tool did. It is not the same
@@ -236,7 +236,7 @@ func (s *Server) readSocket(conn *ws.Conn, session *agent.Session, send func(age
 			_ = conn.Close()
 			return
 		case message.Cancel:
-			// The optional word travels with it (`keep_steering`), so a stop can either take the queued
+			// The optional word travels with it (`keep-steering`), so a stop can either take the queued
 			// messages with it or leave them to run as the next prompt. The panel decides which; the
 			// server forwards — see `agent.Session.Cancel`.
 			if err := session.Cancel(message.Args); err != nil {

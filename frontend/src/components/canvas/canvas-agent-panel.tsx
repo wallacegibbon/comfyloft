@@ -857,7 +857,7 @@ export function CanvasAgentPanel({ canvasId, nodes, onFocusNode, onPickNode }: P
 
             {/*
              * The one cancel that has two shapes. A bare cancel takes the queued messages with the task and
-             * says so in the transcript; `keep_steering` leaves them to run as the next prompt. Which one is
+             * says so in the transcript; `keep-steering` leaves them to run as the next prompt. Which one is
              * meant is the user's to say, the words at stake are theirs, and the count is the whole point of
              * asking — so the question carries it. Closing this (X, Esc) sends nothing: the turn goes on.
              */}

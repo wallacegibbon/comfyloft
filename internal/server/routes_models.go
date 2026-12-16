@@ -24,10 +24,10 @@ import (
  * reads and writes it here.
  *
  * **Why this is the server's file, and not the agent's.** It always was AlayaCore's, and the canvas used to
- * edit it through the agent: `:model_sync` sent the whole list over the wire and AlayaCore rewrote the file
+ * edit it through the agent: `:model-sync` sent the whole list over the wire and AlayaCore rewrote the file
  * (#201). Wire version 19 removed that command — the list is written in exactly one place, `model.conf`, and
- * `:model_load` is what makes a running process read it again (its `docs/commands.md`). So the editor writes
- * the file, and `:model_load` is the one thing it still asks the agent for.
+ * `:model-load` is what makes a running process read it again (its `docs/commands.md`). So the editor writes
+ * the file, and `:model-load` is the one thing it still asks the agent for.
  *
  * **What that buys.** The editor works when no agent does, which is the case it exists for: a `model.conf`
  * with no usable model stops AlayaCore before it is ready (`internal/app/session.go` there), so an editor
@@ -36,7 +36,7 @@ import (
  * the file — which has them — is the thing that is edited, and `hasKey` is all the page needs.
  *
  * **What is not here.** No HTTP call to a provider, no probing, no defaults invented: whether a model works
- * is the agent's answer, given by `model_load` and by the first turn. The one judgement this route makes is
+ * is the agent's answer, given by `model-load` and by the first turn. The one judgement this route makes is
  * `agentconf.Model.Validate` — a file this server writes has to be a file that loads.
  */
 
@@ -151,9 +151,9 @@ func (s *Server) readAgentModels() ([]agentconf.Model, []string, error) {
 
 // modelsAnswer is what both routes say: the list, and the file's problems when it has any.
 //
-// The entries are `agent.Model` — the shape a canvas already reads off `model_list` — so an editor and a
+// The entries are `agent.Model` — the shape a canvas already reads off `model-list` — so an editor and a
 // picker describe a model the same way. The id is the model's position, which is what AlayaCore assigns on
-// load and what its `:model_set` takes.
+// load and what its `:model-set` takes.
 func modelsAnswer(models []agentconf.Model, problems []string) map[string]any {
 	entries := make([]agent.Model, 0, len(models))
 	for index, model := range models {
@@ -162,7 +162,7 @@ func modelsAnswer(models []agentconf.Model, problems []string) map[string]any {
 			Name:            model.Name,
 			ProtocolType:    model.ProtocolType,
 			BaseURL:         model.BaseURL,
-			ModelName:       model.ModelName,
+			ModelID:         model.ModelID,
 			ContextLimit:    model.ContextLimit,
 			HasKey:          model.APIKey != "",
 			MaxTokens:       model.MaxTokens,
@@ -190,18 +190,18 @@ func modelsAnswer(models []agentconf.Model, problems []string) map[string]any {
 type modelEdit struct {
 	ID              *int            `json:"id"`
 	Name            *string         `json:"name"`
-	ProtocolType    *string         `json:"protocol_type"`
-	BaseURL         *string         `json:"base_url"`
-	ModelName       *string         `json:"model_name"`
-	APIKey          *string         `json:"api_key"`
-	ContextLimit    *int            `json:"context_limit"`
-	MaxTokens       *int            `json:"max_tokens"`
-	Reasoning0      json.RawMessage `json:"reasoning_0"`
-	Reasoning1      json.RawMessage `json:"reasoning_1"`
-	Reasoning2      json.RawMessage `json:"reasoning_2"`
-	ReasoningField  *string         `json:"reasoning_field"`
-	SerialToolCalls *bool           `json:"serial_tool_calls"`
-	InputModalities json.RawMessage `json:"input_modalities"`
+	ProtocolType    *string         `json:"protocol-type"`
+	BaseURL         *string         `json:"base-url"`
+	ModelID         *string         `json:"model-id"`
+	APIKey          *string         `json:"api-key"`
+	ContextLimit    *int            `json:"context-limit"`
+	MaxTokens       *int            `json:"max-tokens"`
+	Reasoning0      json.RawMessage `json:"reasoning-0"`
+	Reasoning1      json.RawMessage `json:"reasoning-1"`
+	Reasoning2      json.RawMessage `json:"reasoning-2"`
+	ReasoningField  *string         `json:"reasoning-field"`
+	SerialToolCalls *bool           `json:"serial-tool-calls"`
+	InputModalities json.RawMessage `json:"input-modalities"`
 }
 
 func decodeModelEdits(raw any) ([]modelEdit, error) {
@@ -224,10 +224,10 @@ func decodeModelEdits(raw any) ([]modelEdit, error) {
 //
 //   - an id names a stored entry, and the fields the page states replace the stored ones;
 //   - no id is a new model, which travels as it was sent;
-//   - `api_key` travels only when the page has one to give — a new model, or one whose key was just retyped.
+//   - `api-key` travels only when the page has one to give — a new model, or one whose key was just retyped.
 //     An absent or empty one says nothing, because the page has never been shown the stored key and is in no
 //     position to mean it away.
-//   - a reasoning block or `input_modalities` is replaced only when the entry mentions it, and `null` is an
+//   - a reasoning block or `input-modalities` is replaced only when the entry mentions it, and `null` is an
 //     answer: it removes what is stored, which is how a cleared box or a switch turned off is said.
 func mergeModels(stored []agentconf.Model, edits []modelEdit) ([]agentconf.Model, error) {
 	merged := make([]agentconf.Model, 0, len(edits))
@@ -250,8 +250,8 @@ func mergeModels(stored []agentconf.Model, edits []modelEdit) ([]agentconf.Model
 		if edit.BaseURL != nil {
 			model.BaseURL = *edit.BaseURL
 		}
-		if edit.ModelName != nil {
-			model.ModelName = *edit.ModelName
+		if edit.ModelID != nil {
+			model.ModelID = *edit.ModelID
 		}
 		if edit.ContextLimit != nil {
 			model.ContextLimit = *edit.ContextLimit
@@ -281,7 +281,7 @@ func mergeModels(stored []agentconf.Model, edits []modelEdit) ([]agentconf.Model
 				var object map[string]any
 				if json.Unmarshal(block, &object) != nil || object == nil {
 					return nil, httpx.BadRequest("agent_model_reasoning_invalid",
-						fmt.Sprintf("reasoning_%d must be a JSON object, or null to remove it", level))
+						fmt.Sprintf("reasoning-%d must be a JSON object, or null to remove it", level))
 				}
 			}
 			switch level {
@@ -299,7 +299,7 @@ func mergeModels(stored []agentconf.Model, edits []modelEdit) ([]agentconf.Model
 			} else {
 				var list []string
 				if err := json.Unmarshal(edit.InputModalities, &list); err != nil {
-					return nil, httpx.BadRequest("agent_model_modalities_invalid", "input_modalities must be a JSON array of input types, or null to remove it")
+					return nil, httpx.BadRequest("agent_model_modalities_invalid", "input-modalities must be a JSON array of input types, or null to remove it")
 				}
 				model.InputModalities = list
 			}
@@ -340,21 +340,18 @@ func validateModels(models []agentconf.Model) []string {
 	return problems
 }
 
-// reloadAgentModels asks every live agent to read `model.conf` again — `:model_load`, the only way a model
+// reloadAgentModels asks every live agent to read `model.conf` again — `:model-load`, the only way a model
 // list enters a process that is already running.
 //
-// A session in the middle of a turn is not asked now: the command is idle-only, so AlayaCore would refuse it.
-// `Session.ReloadModels` remembers instead, and the pump sends it the moment that turn ends.
+// Every session is asked, including one in the middle of a turn: the command is no longer refused there, and
+// the task in flight keeps the model it started with, so what a save changes lands on the next prompt.
 func (s *Server) reloadAgentModels() {
-	now, deferred := 0, 0
+	asked := 0
 	for _, session := range s.agentSessions.List() {
-		if session.ReloadModels() {
-			now++
-		} else {
-			deferred++
-		}
+		session.ReloadModels()
+		asked++
 	}
-	if s.logger != nil && now+deferred > 0 {
-		s.logger.Info("agent: model.conf written; model_load sent to %d idle session(s), deferred for %d mid-turn", now, deferred)
+	if s.logger != nil && asked > 0 {
+		s.logger.Info("agent: model.conf written; model-load sent to %d session(s)", asked)
 	}
 }

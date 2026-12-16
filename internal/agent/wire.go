@@ -27,7 +27,7 @@ const (
 	TagUserX = "UX"
 	// TagUserEnd flushes the staged content as one user message.
 	TagUserEnd = "UE"
-	// TagCmdInput is the command plane: `{"command_id":...,"name":...,"args":...}`. `cancel` is the
+	// TagCmdInput is the command plane: `{"command-id":...,"name":...,"args":...}`. `cancel` is the
 	// one the server sends.
 	TagCmdInput = "CI"
 )

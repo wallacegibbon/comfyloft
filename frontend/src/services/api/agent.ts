@@ -6,10 +6,10 @@ import type { AiConfig } from "@/stores/use-config-store";
 const apiText = (key: string, options?: Record<string, unknown>) => i18n.t(`apiErrors.${key}`, options);
 
 /**
- * One entry of the agent's own model list (`SM model_list`).
+ * One entry of the agent's own model list (`SM model-list`).
  *
- * `hasKey` rather than a key: the frame carries every `api_key` from `model.conf`, the server strips them,
- * and what is left is whether there is one. `baseUrl` and `modelName` do travel — they are where a model
+ * `hasKey` rather than a key: the frame carries every `api-key` from `model.conf`, the server strips them,
+ * and what is left is whether there is one. `baseUrl` and `modelId` do travel — they are where a model
  * points, which is how two entries called the same thing are told apart.
  */
 /**
@@ -24,7 +24,7 @@ export type AgentModel = {
     name: string;
     protocolType?: string;
     baseUrl?: string;
-    modelName?: string;
+    modelId?: string;
     contextLimit?: number;
     maxTokens?: number;
     reasoning0?: unknown;
@@ -97,7 +97,7 @@ export type AgentEvent = {
 
 /**
  * What the agent reports about its own work: the tokens its context holds, and the speed of the last
- * step (`step_tps` — output tokens over the whole round trip, latency included) with the wait for its
+ * step (`step-tps` — output tokens over the whole round trip, latency included) with the wait for its
  * first token. All three are measurements this side cannot take, so they are kept as reported (#224).
  */
 export type AgentUsage = { contextTokens: number; stepTps: number; ttftMs: number };
@@ -369,7 +369,7 @@ export function sendAgentMessage(name: string, message: AgentMessage): boolean {
  * cancel carries when nothing says otherwise — drops them with the task, which is why stopping cannot be
  * mistaken for "keep going".
  */
-const CANCEL_KEEP_STEERING = "keep_steering";
+const CANCEL_KEEP_STEERING = "keep-steering";
 
 /**
  * Stop the answer being written. The session keeps its history.

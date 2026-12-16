@@ -7,7 +7,7 @@ import { Dialog } from "@/components/kit/dialog";
 import { Field } from "@/components/kit/field";
 import { Input, InputNumber } from "@/components/kit/input";
 import { Select } from "@/components/kit/select";
-import { INPUT_MEDIA, modelDraftComplete, reasoningError, withModality, type ModelDraft, type ModelProtocol } from "@/lib/agent-models";
+import { INPUT_MEDIA, MODEL_PROTOCOLS, modelDraftComplete, reasoningError, withModality, type ModelDraft, type ModelProtocol } from "@/lib/agent-models";
 
 /**
  * One model, as a form: every field of the `model.conf` entry a page can see.
@@ -66,14 +66,7 @@ export function AgentModelDialog({ draft: initial, editing, onCancel, onSave }: 
                 <Input value={draft.baseUrl} placeholder="https://…" onChange={(event) => change({ baseUrl: event.target.value })} onPressEnter={() => ready && onSave(draft)} />
             </Field>
             <Field label={t("config.preferences.modelProtocol")} className="mb-3">
-                <Select<ModelProtocol>
-                    value={draft.protocol}
-                    onChange={(protocol) => change({ protocol })}
-                    options={[
-                        { value: "openai", label: t("config.preferences.protocolOpenAI") },
-                        { value: "anthropic", label: t("config.preferences.protocolAnthropic") },
-                    ]}
-                />
+                <Select<ModelProtocol> value={draft.protocol} onChange={(protocol) => change({ protocol })} options={MODEL_PROTOCOLS.map(({ value, label }) => ({ value, label: t(`config.preferences.${label}`) }))} />
             </Field>
             {/* Three states in one control, because the file has three: no line at all (the switch, off), an
                 empty declaration (on, nothing ticked) and a list. A row of checkboxes alone could not say the

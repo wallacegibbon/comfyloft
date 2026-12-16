@@ -33,27 +33,27 @@ while [ $# -gt 0 ]; do
     *) shift ;;
   esac
 done
-printf 'SM{"type":"version","data":{"message_version":20,"core_version":"fake-1"}}\n'
-printf 'SM{"type":"model_list","data":{"models":[{"id":1,"name":"Fake / one","protocol_type":"openai","base_url":"http://127.0.0.1:1/v1","api_key":"secret-key","model_name":"m","context_limit":1000},{"id":2,"name":"Fake / two","protocol_type":"openai","base_url":"http://127.0.0.1:1/v1","api_key":"secret-key-2","model_name":"m2","context_limit":2000}]}}\n'
-printf 'SM{"type":"model","data":{"active_id":1,"active_name":"Fake / one","context_limit":1000}}\n'
-printf 'SM{"type":"reasoning_level","data":{"level":1}}\n'
+printf 'SM{"type":"version","data":{"message-version":20,"core-version":"fake-1"}}\n'
+printf 'SM{"type":"model-list","data":{"models":[{"id":1,"name":"Fake / one","protocol-type":"openai-chat-completions","base-url":"http://127.0.0.1:1/v1","api-key":"secret-key","model-id":"m","context-limit":1000},{"id":2,"name":"Fake / two","protocol-type":"openai-chat-completions","base-url":"http://127.0.0.1:1/v1","api-key":"secret-key-2","model-id":"m2","context-limit":2000}]}}\n'
+printf 'SM{"type":"model","data":{"active-id":1,"active-name":"Fake / one","context-limit":1000}}\n'
+printf 'SM{"type":"reasoning-level","data":{"level":1}}\n'
 if [ -n "$SESSION" ] && [ -f "$SESSION" ]; then
   cat "$SESSION"
 fi
 printf 'SM{"type":"session","data":{"state":"ready"}}\n'
 while IFS= read -r line; do
   case "$line" in
-    CI*'"name":"model_load"'*)
+    CI*'"name":"model-load"'*)
       if [ -n "$FAKE_LOAD_LOG" ]; then printf '%s\n' "$line" >> "$FAKE_LOAD_LOG"; fi
-      printf 'SM{"type":"model_list","data":{"models":[{"id":1,"name":"Fake / reloaded","protocol_type":"openai","base_url":"http://127.0.0.1:1/v1","api_key":"secret-key-2","model_name":"m2","context_limit":2000}]}}\n'
-      printf 'CO{"command_id":"1","result":{"models":[{"id":1,"name":"Fake / reloaded"}]}}\n' ;;
-    CI*'"name":"model_set"'*)
+      printf 'SM{"type":"model-list","data":{"models":[{"id":1,"name":"Fake / reloaded","protocol-type":"openai-chat-completions","base-url":"http://127.0.0.1:1/v1","api-key":"secret-key-2","model-id":"m2","context-limit":2000}]}}\n'
+      printf 'CO{"command-id":"1","result":{"models":[{"id":1,"name":"Fake / reloaded"}]}}\n' ;;
+    CI*'"name":"model-set"'*)
       case "$line" in
         *'"args":"2"'*)
-          printf 'SM{"type":"model","data":{"active_id":2,"active_name":"Fake / two","context_limit":2000}}\n'
-          printf 'CO{"command_id":"1","result":{"active_id":2,"active_name":"Fake / two"}}\n' ;;
+          printf 'SM{"type":"model","data":{"active-id":2,"active-name":"Fake / two","context-limit":2000}}\n'
+          printf 'CO{"command-id":"1","result":{"active-id":2,"active-name":"Fake / two"}}\n' ;;
         *)
-          printf 'CO{"command_id":"1","is_error":true,"result":{"code":"REQUEST_MODEL_UNKNOWN","message":"model_set: model not found: 99"}}\n' ;;
+          printf 'CO{"command-id":"1","is-error":true,"result":{"code":"request-model-unknown","text":"model-set: model not found: 99"}}\n' ;;
       esac ;;
     UX*'summarize'*)
       printf '%s\n' "$line"
@@ -64,11 +64,11 @@ while IFS= read -r line; do
       printf '%s\n' "$line"
       if [ -n "$SESSION" ]; then printf '%s\n' "$line" >> "$SESSION"; fi
       SLOW=1
-      printf 'SM{"type":"task","data":{"in_progress":true}}\n'
+      printf 'SM{"type":"task","data":{"in-progress":true}}\n'
       printf 'SM{"type":"steering","data":{"phase":"queued","text":"one more"}}\n'
       sleep 2
       printf 'Ax{"id":"2","type":"text","text":"slow answer"}\n'
-      printf 'SM{"type":"task","data":{"in_progress":false}}\n' ;;
+      printf 'SM{"type":"task","data":{"in-progress":false}}\n' ;;
     UX*"wait for the task"*)
       # A provider that takes its time: the message is in and the agent says nothing — not even that the task
       # started — for a second. That silence is the wait a page that reloads is asking about (#349).
@@ -76,15 +76,15 @@ while IFS= read -r line; do
       if [ -n "$SESSION" ]; then printf '%s\n' "$line" >> "$SESSION"; fi
       WAITING=1
       sleep 1
-      printf 'SM{"type":"task","data":{"in_progress":true}}\n'
+      printf 'SM{"type":"task","data":{"in-progress":true}}\n'
       printf 'Ax{"id":"2","type":"text","text":"waited"}\n'
-      printf 'SM{"type":"task","data":{"in_progress":false}}\n' ;;
+      printf 'SM{"type":"task","data":{"in-progress":false}}\n' ;;
     UX*'[comfyloft]'*)
       printf '%s\n' "$line"
       NOTICE=1
-      printf 'SM{"type":"task","data":{"in_progress":true}}\n'
+      printf 'SM{"type":"task","data":{"in-progress":true}}\n'
       printf 'Ax{"id":"2","type":"text","text":"carrying on"}\n'
-      printf 'SM{"type":"task","data":{"in_progress":false}}\n' ;;
+      printf 'SM{"type":"task","data":{"in-progress":false}}\n' ;;
     UX*text*)
       printf '%s\n' "$line"
       if [ -n "$SESSION" ]; then printf '%s\n' "$line" >> "$SESSION"; fi ;;
@@ -99,27 +99,27 @@ while IFS= read -r line; do
         continue
       fi
       if [ -n "$SUMMARIZE" ]; then
-        printf 'SM{"type":"notify","data":{"text":"Summarizing conversation..."}}\n'
-        printf 'SM{"type":"task","data":{"in_progress":true}}\n'
-        printf 'AF{"call_id":"call-2","name":"read_file","id":"3"}\n'
-        printf 'UF{"call_id":"call-2","output":[{"type":"text","text":"no such file"}],"is_error":true,"id":"4"}\n'
+        printf 'SM{"type":"notice","data":{"text":"Summarizing conversation..."}}\n'
+        printf 'SM{"type":"task","data":{"in-progress":true}}\n'
+        printf 'AF{"call-id":"call-2","name":"read-file","id":"3"}\n'
+        printf 'UF{"call-id":"call-2","output":[{"type":"text","text":"no such file"}],"is-error":true,"id":"4"}\n'
         printf 'Ax{"id":"2","type":"text","text":"done"}\n'
-        printf 'SM{"type":"task","data":{"in_progress":false}}\n'
+        printf 'SM{"type":"task","data":{"in-progress":false}}\n'
         continue
       fi
       printf 'SM{"type":"steering","data":{"phase":"queued","text":"steering queued"}}\n'
-      printf 'SM{"type":"task","data":{"in_progress":true,"current_step":1,"context_tokens":5}}\n'
-      printf 'AF{"call_id":"call-1","name":"read_file","id":"3"}\n'
-      printf 'AF{"call_id":"call-1","input":{"path":"/skills/SKILL.md"},"id":"3"}\n'
-      printf 'UF{"call_id":"call-1","output":[{"type":"text","text":"a file"}],"id":"4"}\n'
+      printf 'SM{"type":"task","data":{"in-progress":true,"current-step":1,"context-tokens":5}}\n'
+      printf 'AF{"call-id":"call-1","name":"read-file","id":"3"}\n'
+      printf 'AF{"call-id":"call-1","input":{"path":"/skills/SKILL.md"},"id":"3"}\n'
+      printf 'UF{"call-id":"call-1","output":[{"type":"text","text":"a file"}],"id":"4"}\n'
       printf 'Ax{"id":"2","type":"text","text":"hello "}\n'
       printf 'Ax{"id":"2","type":"text","text":"world"}\n'
       printf 'SM{"type":"steering","data":{"phase":"delivered"}}\n'
-      printf 'SM{"type":"task","data":{"in_progress":false,"context_tokens":9}}\n'
+      printf 'SM{"type":"task","data":{"in-progress":false,"context-tokens":9}}\n'
       if [ -n "$SESSION" ]; then
         printf 'AX{"type":"reasoning","text":"thinking about it"}\n' >> "$SESSION"
-        printf 'AF{"call_id":"call-1","name":"read_file","input":{"path":"/skills/SKILL.md"}}\n' >> "$SESSION"
-        printf 'UF{"call_id":"call-1","output":[{"type":"text","text":"a file"}],"id":"4"}\n' >> "$SESSION"
+        printf 'AF{"call-id":"call-1","name":"read-file","input":{"path":"/skills/SKILL.md"}}\n' >> "$SESSION"
+        printf 'UF{"call-id":"call-1","output":[{"type":"text","text":"a file"}],"id":"4"}\n' >> "$SESSION"
         printf 'AX{"type":"text","text":"hello world"}\n' >> "$SESSION"
       fi ;;
   esac
@@ -330,10 +330,10 @@ func TestSocketStartsWithTheModelList(t *testing.T) {
 	if active, _ := event["active"].(map[string]any); active["name"] != "Fake / one" {
 		t.Errorf("active = %v, want the agent's own choice", event["active"])
 	}
-	// The agent's keys travel in SM model_list and must not reach the canvas. Where a model points does,
+	// The agent's keys travel in SM model-list and must not reach the canvas. Where a model points does,
 	// because two models called the same thing are told apart by it.
 	encoded, _ := json.Marshal(event)
-	if strings.Contains(string(encoded), "secret-key") || strings.Contains(string(encoded), "api_key") {
+	if strings.Contains(string(encoded), "secret-key") || strings.Contains(string(encoded), "api-key") {
 		t.Errorf("credentials reached the client: %s", encoded)
 	}
 	for _, model := range models {
@@ -341,7 +341,7 @@ func TestSocketStartsWithTheModelList(t *testing.T) {
 		if entry["hasKey"] != true {
 			t.Errorf("%v: hasKey is not reported", entry)
 		}
-		if entry["baseUrl"] == nil || entry["modelName"] == nil {
+		if entry["baseUrl"] == nil || entry["modelId"] == nil {
 			t.Errorf("%v: the canvas is not told where the model points", entry)
 		}
 	}
@@ -557,7 +557,7 @@ func TestSocketRelaysASettingChange(t *testing.T) {
 	server, _ := startAgentServer(t)
 	conn := openSocket(t, server, canvasSession(t, server))
 
-	send(t, conn, map[string]any{"command": "model_set", "args": "2"})
+	send(t, conn, map[string]any{"command": "model-set", "args": "2"})
 	seen := until(t, conn, "command")
 
 	var announced, answered bool
@@ -575,7 +575,7 @@ func TestSocketRelaysASettingChange(t *testing.T) {
 	}
 
 	// A rejection is relayed as the agent worded it; the server has no opinion to add.
-	send(t, conn, map[string]any{"command": "model_set", "args": "99"})
+	send(t, conn, map[string]any{"command": "model-set", "args": "99"})
 	seen = until(t, conn, "command")
 	message, _ := seen[len(seen)-1]["message"].(string)
 	if !strings.Contains(message, "model not found: 99") {
@@ -596,7 +596,7 @@ func TestSocketRelaysTheToolItUsed(t *testing.T) {
 	for _, event := range seen {
 		switch event["type"] {
 		case "tool_call":
-			if event["name"] == "read_file" {
+			if event["name"] == "read-file" {
 				named = true
 			}
 			if input, _ := event["input"].(string); strings.Contains(input, "SKILL.md") {
@@ -612,8 +612,8 @@ func TestSocketRelaysTheToolItUsed(t *testing.T) {
 }
 
 // TestSocketRelaysTheSystemNoticeAndTheFailure: two frames the panel needs and the server used to drop.
-// AlayaCore says what it is doing to itself as an SM `notify` (it is in no session file — it is the live
-// stream only), and a UF carries `is_error`, which is the one thing a tool result adds to the step the
+// AlayaCore says what it is doing to itself as an SM `notice` (it is in no session file — it is the live
+// stream only), and a UF carries `is-error`, which is the one thing a tool result adds to the step the
 // canvas has already drawn.
 func TestSocketRelaysTheSystemNoticeAndTheFailure(t *testing.T) {
 	server, _ := startAgentServer(t)
@@ -628,7 +628,7 @@ func TestSocketRelaysTheSystemNoticeAndTheFailure(t *testing.T) {
 		case "notice":
 			notice = event["text"] == "Summarizing conversation..."
 		case "tool_call":
-			called = event["name"] == "read_file"
+			called = event["name"] == "read-file"
 		case "tool_result":
 			failed = event["isError"] == true && event["output"] == "no such file"
 		}
@@ -707,7 +707,7 @@ func TestASocketGoingAwayKeepsTheAgent(t *testing.T) {
 		t.Fatalf("first replayed entry = %v, want the user's words", said)
 	}
 	called := replayed[1].(map[string]any)
-	if called["name"] != "read_file" || !strings.Contains(called["input"].(string), "SKILL.md") {
+	if called["name"] != "read-file" || !strings.Contains(called["input"].(string), "SKILL.md") {
 		t.Fatalf("replayed call = %v, want the call and its arguments", called)
 	}
 	if got := replayedText(replayed); got != "hello world" {

@@ -10,7 +10,7 @@ import (
 // Request is what one message carries, and the only two kinds of thing a user does: change a setting,
 // or ask something. Both go into the agent's stdin, in this order — the choices first, then the words.
 //
-// Command is a name from AlayaCore's own vocabulary (`model_set`, `reasoning_level_set`, …) with the
+// Command is a name from AlayaCore's own vocabulary (`model-set`, `reasoning-level-set`, …) with the
 // args it expects; the server forwards the pair without knowing what either means. Either half may be
 // empty: a setting change carries a command and no prompt, a question carries a prompt and no command.
 type Request struct {
@@ -37,7 +37,7 @@ var ErrGone = errors.New("agent: the process ended")
 // is ErrGone, not a transport error — it is the same fact the caller has to act on either way.
 func writeRequest(proc *Process, req Request) error {
 	if req.Command != "" {
-		payload, err := json.Marshal(map[string]any{"command_id": commandID, "name": req.Command, "args": req.Args})
+		payload, err := json.Marshal(map[string]any{"command-id": commandID, "name": req.Command, "args": req.Args})
 		if err != nil {
 			return err
 		}
@@ -90,7 +90,7 @@ func splitForPrompt(prompt string) []string {
 //
 // Two frames are about a message that will not be worked on at all, and they are what `turnStopped` reports:
 // the agent refuses one (`SM error`, no task, no task-end) and drops one it had accepted but never started
-// (the answer to a cancel, a `notify`, and no other frame). Nothing else would ever end those turns.
+// (the answer to a cancel, a `notice`, and no other frame). Nothing else would ever end those turns.
 type turnChange int
 
 const (
@@ -135,7 +135,7 @@ func turnStep(state *startup, frame *Frame, emit func(Event)) turnChange {
 		// A command's answer. A command is not a turn — `:continue` answers its `CO` and *then* runs a task,
 		// which announces itself — so this changes nothing here, with one exception: a cancel the agent
 		// accepted. It stopped a task (whose own task-end frame is the end of that turn) or dropped a prompt
-		// it had accepted and never started (which gets no frame at all but this answer and a `notify`), and
+		// it had accepted and never started (which gets no frame at all but this answer and a `notice`), and
 		// the session is what tells those apart (#349).
 		id, ok, message := commandOutput(frame.Value)
 		if id == cancelCommandID {
@@ -154,12 +154,12 @@ func turnStep(state *startup, frame *Frame, emit func(Event)) turnChange {
 			return turnUnchanged
 		}
 		switch kind {
-		case "model", "reasoning_level":
+		case "model", "reasoning-level":
 			// The agent announcing its own state: this is what the canvas displays.
 			state.collect(kind, data)
-			emit(Event{Type: kind, Active: state.active, Level: state.level})
-		case "model_list":
-			// The whole list, restated: `:model_load` re-reads `model.conf` and the agent then says what the
+			emit(Event{Type: stateEvent(kind), Active: state.active, Level: state.level})
+		case "model-list":
+			// The whole list, restated: `:model-load` re-reads `model.conf` and the agent then says what the
 			// file holds, with the ids it has just assigned. A picker built from the startup broadcast alone
 			// went on offering the old list — including models that had just been deleted.
 			state.collect(kind, data)
@@ -197,7 +197,7 @@ func turnStep(state *startup, frame *Frame, emit func(Event)) turnChange {
 			if json.Unmarshal(data, &payload) == nil && payload.Phase != "" {
 				emit(Event{Type: "steering", Phase: payload.Phase})
 			}
-		case "notify":
+		case "notice":
 			// The agent talking about its own work: summarizing, retrying, deferring a prompt. Not part
 			// of the conversation and not a failure, so it is a kind of its own rather than an `error` —
 			// and it is relayed while it happens, because it is only in the live stream.
@@ -220,6 +220,19 @@ func turnStep(state *startup, frame *Frame, emit func(Event)) turnChange {
 
 // commandID tags the command this request carries, so its CO is told apart from anything else.
 const commandID = "1"
+
+// stateEvent is the page's name for one of the agent's state frames.
+//
+// The page is told what the agent said, except where the two spellings differ, and they differ in one place:
+// the agent says `reasoning-level` (v22 hyphenated every name it invents) and the panel has always been told
+// `reasoning_level`. A page does not absorb a rename on the far side of a relay, and it does not have to
+// translate a frame either — this is the one word where the two vocabularies part.
+func stateEvent(kind string) string {
+	if kind == "reasoning-level" {
+		return "reasoning_level"
+	}
+	return kind
+}
 
 // cancelCommandID tags a cancel. It is not `commandID`: a cancel is the user's stop button rather than one of
 // the settings a request carries, so its answer is not that request's and it is read for its own sake — it is

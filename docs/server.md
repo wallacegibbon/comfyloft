@@ -104,7 +104,7 @@ driving the server through the user's browser.
 That rule does not apply to anything that is not a browser, and it was never the whole surface: a
 client that can reach the port can submit runs (burning GPU time on the machine behind `COMFY_URL`),
 read and delete everything under `CANVAS_ROOT` — the documents and their media — and open
-`/api/agent/socket/{name}`, which spawns AlayaCore with `read_file` enabled, so it can also read files
+`/api/agent/socket/{name}`, which spawns AlayaCore with `read-file` enabled, so it can also read files
 on the server's host. `POST /api/resources/install` is the one dangerous route with its own lock (it
 refuses to write into ComfyUI's folders unless `INSTALL_INTO_COMFY=1`).
 
@@ -224,8 +224,8 @@ back what AlayaCore says. The server owns no wording, no model choice and no sta
 | -------- | ------------------------------ | ---------------------------------------------------------------------------------------------------- |
 | `GET`    | `/api/agent/socket/{session}`  | One agent process, named by the client, both directions. A canvas's conversation is kept inside it. |
 | `DELETE` | `/api/agent/session/{session}` | Forget a conversation: releases the process and removes the file. Idempotent. |
-| `GET`    | `/api/agent/models`            | The agent's models, read from `model.conf`: `{models: [{id, name, protocolType, baseUrl, modelName, contextLimit, maxTokens, reasoning0-2, reasoningField, serialToolCalls, inputModalities, hasKey}], problems}`, never a key. No agent process is needed (decisions #363). |
-| `PUT`    | `/api/agent/models`            | Write the whole list — the page's order, so a missing model is a deleted one. An entry without an `api_key` keeps the stored one; `null` removes a reasoning block or the modality declaration. The file is written, then every idle agent is told to re-read it. |
+| `GET`    | `/api/agent/models`            | The agent's models, read from `model.conf`: `{models: [{id, name, protocolType, baseUrl, modelId, contextLimit, maxTokens, reasoning0-2, reasoningField, serialToolCalls, inputModalities, hasKey}], problems}`, never a key. No agent process is needed (decisions #363). |
+| `PUT`    | `/api/agent/models`            | Write the whole list — the page's order, so a missing model is a deleted one. An entry without an `api-key` keeps the stored one; `null` removes a reasoning block or the modality declaration. The file is written, then every live agent is told to re-read it. |
 | `POST`   | `/mcp` (own listener)          | The agent's tools, reached through `comfyloft-mcp`. Loopback only — never the address above.      |
 
 A session is one `alayacore --rawio` process with one socket, filed under a name the **client** chooses:
@@ -238,6 +238,11 @@ A canvas's name also owns a **conversation file**: `<CANVAS_ROOT>/<id>/session.a
 as `--session`. That file, not the process, is what outlives a process, and it is part of the canvas —
 deleting the canvas deletes it, copying the canvas's directory copies it (decisions #178). It is not part of
 the document, so an export carries the nodes and their media and not what was said about them.
+
+That file is the agent's, down to its frontmatter, and AlayaCore loads only the generation it writes: a
+conversation saved by an older build stops the process that is handed it, with a version mismatch on stderr
+(#376). Nothing here reads or rewrites it, so the way through is the one the agent's own loader names — move
+the file aside and the canvas starts a conversation of its own, leaving the old one where it was.
 
 The **process belongs to the canvas**, not to a connection: it is started by the first connection and
 released only when the conversation is ended (below). A reload, a panel closed and reopened, a second tab —
@@ -274,12 +279,12 @@ has been. The agent's task frames are then what confirm that turn and what end i
 behind it — a message refused, or a prompt the agent held and dropped when a cancel was answered — comes back
 as `running` false with a `done` to go with it (#349).
 
-`notice` is AlayaCore's `SM notify` — the agent saying what it is doing to itself ("Summarizing
+`notice` is AlayaCore's `SM notice` — the agent saying what it is doing to itself ("Summarizing
 conversation…", "retrying in 5s (retry 1/3)"). It is not conversation, so it is not in the session file, and
-it is not a failure, so it is not an `error`; `tool_result` carries `isError` from the UF frame's `is_error`,
+it is not a failure, so it is not an `error`; `tool_result` carries `isError` from the UF frame's `is-error`,
 which is the one thing a result adds to the step the canvas has already drawn (decisions #222).
 
-`usage` is SM `task`'s telemetry — `context_tokens`, `step_tps` and `ttft_ms`: how full the context is, and
+`usage` is SM `task`'s telemetry — `context-tokens`, `step-tps` and `ttft-ms`: how full the context is, and
 how fast the last step went with the wait for its first token. The numbers are the agent's measurements,
 relayed as it restates them and never computed here. The session also keeps the last three it heard, and
 `models` carries them to a page that connects — the count restored from a session file at startup and then
@@ -291,18 +296,19 @@ when the list names the model, because the limit is the entry's and an editor ca
 `done` marks the end of a turn and carries the elapsed time only: the answer is what the deltas built,
 and a second copy of it would be a second truth.
 
-A model list is not a command any more: AlayaCore's wire version 19 removed `:model_sync`, so the list is
+A model list is not a command any more: AlayaCore's wire version 19 removed `:model-sync`, so the list is
 `model.conf` and the server writes it (`GET`/`PUT /api/agent/models`, decisions #363). What the wire carries
-instead is `model_load`, which the server sends to every live session after a write — the only way a model
-list enters a process that is already running. A session in the middle of a turn is sent it when that turn
-ends, because the command is idle-only.
+instead is `model-load`, which the server sends to every live session after a write — the only way a model list
+enters a process that is already running. Every session is asked, one in the middle of a turn included: that
+command used to be refused while a task ran, and AlayaCore stopped refusing it when the model became a snapshot
+a task carries (#376).
 
 A second connection to the same name takes the session over: the newcomer gets the model list and every
 frame, and the connection it replaced is told `closed`. One session still has one set of eyes — two
 readers would take half the frames each — but the eyes belong to the newest tab, because that is the
 one in front of the person (#160).
 
-A built-in tool (`read_file`, enabled for the skills the agent loads) runs inside AlayaCore, so the call
+A built-in tool (`read-file`, enabled for the skills the agent loads) runs inside AlayaCore, so the call
 and its result arrive as frames and the server relays both without answering either.
 
 ### The agent's hands are MCP, over a bridge
@@ -483,7 +489,7 @@ carries reaches a node.
 
 The server has no prompt model of its own: `/api/agent/socket/{session}` spawns AlayaCore,
 and every question about models — which exist, which is active, how hard it should think — is answered
-by the agent's own `model.conf` and its `reasoning_0/1/2` blocks. Nothing here configures a provider,
+by the agent's own `model.conf` and its `reasoning-0/1/2` blocks. Nothing here configures a provider,
 negotiates a thinking parameter or retries a rejected field: AlayaCore does, and the server relays
 what it says.
 
@@ -493,12 +499,14 @@ models, and adding, changing or removing one puts the whole list back, which the
 one copy of it here is `internal/agentconf`; the page never sees a key, and never has to.
 
 The form covers the entry rather than a corner of it (#249): the name, the model id, the address, the
-protocol, the key, `context_limit`, `max_tokens`, `reasoning_field`, `serial_tool_calls` and the three
-reasoning blocks, each written as the JSON it is. A block that will not parse keeps the form from saving, and
+protocol, the key, `context-limit`, `max-tokens`, `reasoning-field`, `serial-tool-calls` and the three
+reasoning blocks, each written as the JSON it is. The protocol is one of four — `openai-chat-completions`,
+`openai-responses`, `anthropic-messages`, `google-generate-content` — each naming a wire rather than a vendor
+(#376): a file that says `openai` names a vendor, and AlayaCore refuses it at load. A block that will not parse keeps the form from saving, and
 the merge refuses one that is not an object — the blocks are merged into a request body as they stand. A
 cleared block is sent as `null`, which removes it; a field the page says nothing about is kept as it was.
 
-`input_modalities` has three states and the form has one control that says all three (#256): a switch for
+`input-modalities` has three states and the form has one control that says all three (#256): a switch for
 whether the model declares anything at all, and four boxes — image, video, audio, document — for what it
 declares. Switch off writes no line, so the protocol decides what the model is sent; switch on with nothing
 ticked writes `[]`, which declares "no media"; a list declares that list. There is no `text` box: AlayaCore
@@ -507,7 +515,7 @@ Switching on starts empty rather than pre-ticked, because the two mistakes cost 
 endpoint does not accept fails the whole request, every time, since the part is in the conversation the agent
 keeps replaying, while one it would have accepted is only replaced by a note saying it was not delivered.
 
-A core older than this option does not report the line in its `model_list`, so a page shows
+A core older than this option does not report the line in its `model-list`, so a page shows
 `inputModalities: null` for a model whose file declares one — and the editor's own status is the file, which
 still has the line: the entry on screen carries what the file says (`internal/agentconf`), and a save writes
 it back. Restarting the server is what fixes the agent's side of it — the agent processes are spawned per
@@ -517,12 +525,12 @@ session, so a new one is the new core.
 nothing else, so the address is looked up in the list the agent announced and printed with it:
 
 ```
-agent: connected session=… pid=… models=3 sending to "Fleet / qwen3" -> http://127.0.0.1:8080/v1, model qwen3-8b, openai
-agent: session=… sending to "Fleet / kimi" -> https://api.moonshot.cn/v1, model kimi-k2, openai
+agent: connected session=… pid=… models=3 sending to "Fleet / qwen3" -> http://127.0.0.1:8080/v1, model qwen3-8b, openai-chat-completions
+agent: session=… sending to "Fleet / kimi" -> https://api.moonshot.cn/v1, model kimi-k2, openai-chat-completions
 ```
 
 One line when a session starts and one whenever the destination actually changes — a `model` frame that restates
-the same thing, or a re-saved list, writes nothing. The `api_key` is never part of it.
+the same thing, or a re-saved list, writes nothing. The `api-key` is never part of it.
 
 ## Architecture
 

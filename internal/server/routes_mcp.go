@@ -116,8 +116,10 @@ func (s *Server) handleMCP(ctx *httpx.Ctx) error {
 // mcpTools is the list the agent is offered. The names are the vocabulary; running one is the canvas's.
 //
 // A tool's name here is not the name the model sees: AlayaCore prefixes it with the server's name, so
-// this `ping` is the model's `canvas_ping`, and calling it arrives here again as `ping`. Naming a tool
-// `canvas_ping` would show the model `canvas_canvas_ping` (measured, not guessed).
+// this `ping` is the model's `canvas--ping`, and calling it arrives here again as `ping`. The separator is
+// two hyphens and the tool's own name arrives unsanitized, so naming a tool `canvas--ping` would show the
+// model `canvas--canvas--ping` — the double hyphen is what keeps a server's tool out of the catalog verbs
+// AlayaCore injects beside them (measured, not guessed).
 func (s *Server) mcpTools() []mcpTool {
 	noArguments := json.RawMessage(`{"type":"object","properties":{},"additionalProperties":false}`)
 	return []mcpTool{{

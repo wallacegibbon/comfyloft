@@ -22,11 +22,11 @@ func TestTranscriptFoldsTheStreamingPlaneIntoTheMessage(t *testing.T) {
 	var talk transcript
 	talk.record(&Frame{Tag: TagUserX, Value: `{"id":"1","type":"text","text":"remember the violet"}`})
 	// A call is the name and then the arguments, with previews of the arguments in between.
-	talk.record(&Frame{Tag: TagAssistantF, Value: `{"call_id":"call-1","name":"read_file","id":"3"}`})
-	talk.record(&Frame{Tag: TagAssistantFDelta, Value: `{"call_id":"call-1","delta":"{\"path\":"}`})
-	talk.record(&Frame{Tag: TagAssistantF, Value: `{"call_id":"call-1","input":{"path":"/skills/SKILL.md"},"id":"3"}`})
-	talk.record(&Frame{Tag: TagUserF, Value: `{"call_id":"call-1","output":[{"type":"text","text":"a file"}],"id":"4"}`})
-	talk.record(&Frame{Tag: TagUserFDelta, Value: `{"call_id":"call-1","text":"a fi"}`})
+	talk.record(&Frame{Tag: TagAssistantF, Value: `{"call-id":"call-1","name":"read-file","id":"3"}`})
+	talk.record(&Frame{Tag: TagAssistantFDelta, Value: `{"call-id":"call-1","delta":"{\"path\":"}`})
+	talk.record(&Frame{Tag: TagAssistantF, Value: `{"call-id":"call-1","input":{"path":"/skills/SKILL.md"},"id":"3"}`})
+	talk.record(&Frame{Tag: TagUserF, Value: `{"call-id":"call-1","output":[{"type":"text","text":"a file"}],"id":"4"}`})
+	talk.record(&Frame{Tag: TagUserFDelta, Value: `{"call-id":"call-1","text":"a fi"}`})
 	// Reasoning and text are two parts with two ids, each said a token at a time and closed by a frame with
 	// no text in it.
 	talk.record(&Frame{Tag: TagAssistantXDelta, Value: `{"id":"2","type":"reasoning","text":"think"}`})
@@ -41,7 +41,7 @@ func TestTranscriptFoldsTheStreamingPlaneIntoTheMessage(t *testing.T) {
 		t.Fatalf("conversation = %s, want %s (%+v)", got, want, events)
 	}
 	// One call, not one per frame it arrived in, and with both halves of it.
-	if events[1].Name != "read_file" || !strings.Contains(events[1].Input, "SKILL.md") {
+	if events[1].Name != "read-file" || !strings.Contains(events[1].Input, "SKILL.md") {
 		t.Fatalf("call = %+v, want the name and the arguments together", events[1])
 	}
 	if events[3].Text != "thinking" {
@@ -77,7 +77,7 @@ func TestTranscriptKeepsWhatWasSaidWhenTheTurnIsCut(t *testing.T) {
 // still there — this side translates only the text of it today, and that is a decision about drawing, not
 // about what the conversation holds.
 func TestTranscriptKeepsAToolResultWhole(t *testing.T) {
-	video := `{"call_id":"call-9","output":[{"type":"video","uri":"data:video/mp4;base64,AAAAIGZ0eXBpc29t"}],"id":"8"}`
+	video := `{"call-id":"call-9","output":[{"type":"video","uri":"data:video/mp4;base64,AAAAIGZ0eXBpc29t"}],"id":"8"}`
 	var talk transcript
 	talk.record(&Frame{Tag: TagUserF, Value: video})
 

@@ -14,42 +14,42 @@ import (
 
 // fakeAgent is a stand-in for the real binary that speaks the same wire, so these tests describe the
 // server's translation rather than a model's behaviour. The protocol facts it encodes (an api key in
-// model_list, a CO per command, a task that ends the prompt, a task that reports tokens and speed) were
+// model-list, a CO per command, a task that ends the prompt, a task that reports tokens and speed) were
 // observed on the real agent.
 const fakeAgent = `#!/bin/sh
-printf 'SM{"type":"version","data":{"message_version":20,"core_version":"fake-1"}}\n'
-printf 'SM{"type":"model_list","data":{"models":[{"id":1,"name":"Fake / one","protocol_type":"openai","base_url":"http://127.0.0.1:1/v1","api_key":"secret-key","model_name":"m","context_limit":1000},{"id":2,"name":"Fake / two","protocol_type":"openai","base_url":"http://127.0.0.1:1/v1","api_key":"secret-key-2","model_name":"m2","context_limit":2000}]}}\n'
-printf 'SM{"type":"model","data":{"active_id":1,"active_name":"Fake / one","context_limit":1000}}\n'
-printf 'SM{"type":"reasoning_level","data":{"level":1}}\n'
-printf 'SM{"type":"task","data":{"in_progress":false,"context_tokens":1500}}\n'
+printf 'SM{"type":"version","data":{"message-version":20,"core-version":"fake-1"}}\n'
+printf 'SM{"type":"model-list","data":{"models":[{"id":1,"name":"Fake / one","protocol-type":"openai-chat-completions","base-url":"http://127.0.0.1:1/v1","api-key":"secret-key","model-id":"m","context-limit":1000},{"id":2,"name":"Fake / two","protocol-type":"openai-chat-completions","base-url":"http://127.0.0.1:1/v1","api-key":"secret-key-2","model-id":"m2","context-limit":2000}]}}\n'
+printf 'SM{"type":"model","data":{"active-id":1,"active-name":"Fake / one","context-limit":1000}}\n'
+printf 'SM{"type":"reasoning-level","data":{"level":1}}\n'
+printf 'SM{"type":"task","data":{"in-progress":false,"context-tokens":1500}}\n'
 printf 'SM{"type":"session","data":{"state":"ready"}}\n'
 while IFS= read -r line; do
   [ -n "$FAKE_LOG" ] && printf '%s\n' "$line" >> "$FAKE_LOG"
   case "$line" in
-    CI*'"name":"model_set"'*)
+    CI*'"name":"model-set"'*)
       case "$line" in
         *'"args":"2"'*)
-          printf 'SM{"type":"model","data":{"active_id":2,"active_name":"Fake / two","context_limit":2000}}\n'
-          printf 'CO{"command_id":"1","result":{"active_id":2,"active_name":"Fake / two"}}\n' ;;
+          printf 'SM{"type":"model","data":{"active-id":2,"active-name":"Fake / two","context-limit":2000}}\n'
+          printf 'CO{"command-id":"1","result":{"active-id":2,"active-name":"Fake / two"}}\n' ;;
         *)
-          printf 'CO{"command_id":"1","is_error":true,"result":{"code":"REQUEST_MODEL_UNKNOWN","message":"model_set: model not found: 9"}}\n' ;;
+          printf 'CO{"command-id":"1","is-error":true,"result":{"code":"request-model-unknown","text":"model-set: model not found: 9"}}\n' ;;
       esac ;;
-    CI*'"name":"model_load"'*)
+    CI*'"name":"model-load"'*)
       # The file changed and the agent re-read it: the list is restated with the ids it has just assigned, and
       # the command answers. This is the one thing the model editor asks a running agent for (v19).
-      printf 'SM{"type":"model_list","data":{"models":[{"id":1,"name":"Fake / one","protocol_type":"openai","base_url":"http://127.0.0.1:1/v1","api_key":"secret-key","model_name":"m","context_limit":1000}]}}\n'
-      printf 'CO{"command_id":"1","result":{"models":[{"id":1,"name":"Fake / one"}]}}\n' ;;
-    CI*'"name":"reasoning_level_set"'*)
-      printf 'SM{"type":"reasoning_level","data":{"level":2}}\n'
-      printf 'CO{"command_id":"1","result":{"level":2}}\n' ;;
+      printf 'SM{"type":"model-list","data":{"models":[{"id":1,"name":"Fake / one","protocol-type":"openai-chat-completions","base-url":"http://127.0.0.1:1/v1","api-key":"secret-key","model-id":"m","context-limit":1000}]}}\n'
+      printf 'CO{"command-id":"1","result":{"models":[{"id":1,"name":"Fake / one"}]}}\n' ;;
+    CI*'"name":"reasoning-level-set"'*)
+      printf 'SM{"type":"reasoning-level","data":{"level":2}}\n'
+      printf 'CO{"command-id":"1","result":{"level":2}}\n' ;;
     CI*'"name":"cancel"'*)
-      # The agent's answer to a cancel. A prompt it accepted and never started is dropped here, with a notify
+      # The agent's answer to a cancel. A prompt it accepted and never started is dropped here, with a notice
       # and nothing else — no task frame, so this answer is the only news of it (#349).
       if [ -n "$HOLD" ]; then
         HOLD=""
-        printf 'SM{"type":"notify","data":{"text":"prompt dropped — it was canceled before it could start"}}\n'
+        printf 'SM{"type":"notice","data":{"text":"prompt dropped — it was canceled before it could start"}}\n'
       fi
-      printf 'CO{"command_id":"cancel","result":null}\n' ;;
+      printf 'CO{"command-id":"cancel","result":null}\n' ;;
     UX*'"type":"image"'*)
       # A picture with no words is still a user message: the items are staged, and UE sends them.
       PICTURE=1 ;;
@@ -67,7 +67,7 @@ while IFS= read -r line; do
       if [ -n "$HOLD" ]; then
         # Accepted, not started: the agent is not ready for a task yet, so it holds the prompt and says so in a
         # notify. No task frame is coming until it starts one (#349).
-        printf 'SM{"type":"notify","data":{"text":"prompt deferred until MCP initialization completes"}}\n'
+        printf 'SM{"type":"notice","data":{"text":"prompt deferred until MCP initialization completes"}}\n'
         continue
       fi
       if [ -n "$WAIT_FIRST" ]; then
@@ -76,20 +76,20 @@ while IFS= read -r line; do
         # running after the task was announced, so a test can read the age there.
         WAIT_FIRST=""
         sleep 1
-        printf 'SM{"type":"task","data":{"in_progress":true,"current_step":1}}\n'
+        printf 'SM{"type":"task","data":{"in-progress":true,"current-step":1}}\n'
         printf 'Ax{"id":"2","type":"text","text":"waited"}\n'
         sleep 1
-        printf 'SM{"type":"task","data":{"in_progress":false,"context_tokens":3}}\n'
+        printf 'SM{"type":"task","data":{"in-progress":false,"context-tokens":3}}\n'
         continue
       fi
       if [ -n "$FAIL_INSIDE" ]; then
         # The task was taken and its work failed: an error *inside* a turn, and the task-end frame comes after
         # it — which is what tells this apart from a refused message.
         FAIL_INSIDE=""
-        printf 'SM{"type":"task","data":{"in_progress":true,"current_step":1}}\n'
+        printf 'SM{"type":"task","data":{"in-progress":true,"current-step":1}}\n'
         printf 'SM{"type":"error","data":{"text":"the provider refused the request"}}\n'
         sleep 1
-        printf 'SM{"type":"task","data":{"in_progress":false,"context_tokens":3}}\n'
+        printf 'SM{"type":"task","data":{"in-progress":false,"context-tokens":3}}\n'
         continue
       fi
       if [ -n "$REFUSE" ]; then
@@ -105,7 +105,7 @@ while IFS= read -r line; do
         # One message taken into the steering queue and then the batch going in: the agent states each phase and
         # never the size, and the pauses are what let a test see the size while it stands.
         QUEUE=""
-        printf 'SM{"type":"task","data":{"in_progress":true,"current_step":1}}\n'
+        printf 'SM{"type":"task","data":{"in-progress":true,"current-step":1}}\n'
         sleep 1
         printf 'SM{"type":"steering","data":{"phase":"queued","text":"one"}}\n'
         sleep 1
@@ -113,7 +113,7 @@ while IFS= read -r line; do
         sleep 1
         printf 'SM{"type":"steering","data":{"phase":"delivered"}}\n'
         printf 'Ax{"id":"2","type":"text","text":"the queue"}\n'
-        printf 'SM{"type":"task","data":{"in_progress":false,"context_tokens":3}}\n'
+        printf 'SM{"type":"task","data":{"in-progress":false,"context-tokens":3}}\n'
         continue
       fi
       if [ -n "$PICTURE" ]; then
@@ -121,17 +121,17 @@ while IFS= read -r line; do
         # task returns (handleTaskDone). The pause between the two is the model looking at the picture, and it
         # is what lets a test see the turn while it is running.
         PICTURE=""
-        printf 'SM{"type":"task","data":{"in_progress":true,"current_step":1}}\n'
+        printf 'SM{"type":"task","data":{"in-progress":true,"current-step":1}}\n'
         printf 'Ax{"id":"2","type":"text","text":"a picture"}\n'
         sleep 1
-        printf 'SM{"type":"task","data":{"in_progress":false,"context_tokens":3}}\n'
+        printf 'SM{"type":"task","data":{"in-progress":false,"context-tokens":3}}\n'
         continue
       fi
-      printf 'SM{"type":"task","data":{"in_progress":true,"current_step":1,"context_tokens":0}}\n'
+      printf 'SM{"type":"task","data":{"in-progress":true,"current-step":1,"context-tokens":0}}\n'
       printf 'Ax{"id":"2","type":"text","text":"hello "}\n'
-      printf 'SM{"type":"task","data":{"in_progress":true,"current_step":1,"context_tokens":5,"step_tps":12.5,"ttft_ms":1200}}\n'
+      printf 'SM{"type":"task","data":{"in-progress":true,"current-step":1,"context-tokens":5,"step-tps":12.5,"ttft-ms":1200}}\n'
       printf 'Ax{"id":"2","type":"text","text":"world"}\n'
-      printf 'SM{"type":"task","data":{"in_progress":false,"context_tokens":9}}\n' ;;
+      printf 'SM{"type":"task","data":{"in-progress":false,"context-tokens":9}}\n' ;;
   esac
 done
 `
@@ -334,7 +334,7 @@ func TestAMessageTheAgentRefusesEndsTheTurnItOpened(t *testing.T) {
 }
 
 // TestAnAcceptedPromptThatIsCanceledEndsTheTurn: the agent took the message and has not started it — the case a
-// session that is not ready for a task holds it in — so stopping it drops it, and the only frames are a `notify`
+// session that is not ready for a task holds it in — so stopping it drops it, and the only frames are a `notice`
 // and the answer to the cancel. No task was ever announced, so no task-end is coming: without reading that answer
 // the turn would run for the life of the process, with a row counting a message that no longer exists and a delete
 // route refusing to touch the conversation (#349).
@@ -485,7 +485,7 @@ func TestSessionRelaysTheContextAndTheStepSpeed(t *testing.T) {
 		t.Errorf("the last usage arrived after done (%d > %d); events: %+v", final, ended, events)
 	}
 	// A step that has counted nothing yet says nothing: a `0` on screen would be a number the agent never
-	// reported (it sends `context_tokens: 0` as the step starts, before anything is counted).
+	// reported (it sends `context-tokens: 0` as the step starts, before anything is counted).
 	for _, event := range events {
 		if event.Type == "usage" && event.ContextTokens == 0 {
 			t.Errorf("an uncounted step was drawn as 0: %+v", event)
@@ -518,11 +518,11 @@ func TestSessionKeepsTheCountItRestates(t *testing.T) {
 			again.Startup.ContextTokens, again.Startup.StepTps, last.ContextTokens, last.StepTps)
 	}
 
-	// The same statement rides the list the agent restates after it re-reads `model.conf` (`:model_load`, which
+	// The same statement rides the list the agent restates after it re-reads `model.conf` (`:model-load`, which
 	// is what the preferences window asks for), so a canvas with the count on screen does not lose it to a save
 	// in that window — the list is replaced, the count the agent last stated is not.
-	if err := fs.session.Send(Request{Command: "model_load"}); err != nil {
-		t.Fatalf("model_load: %v", err)
+	if err := fs.session.Send(Request{Command: "model-load"}); err != nil {
+		t.Fatalf("model-load: %v", err)
 	}
 	restated := fs.watcher.waitFor(t, "the restated list", func(event Event) bool {
 		return event.Type == "models" && len(event.Models) == 1
@@ -533,10 +533,11 @@ func TestSessionKeepsTheCountItRestates(t *testing.T) {
 	}
 }
 
-// A model list written in the middle of a turn is re-read when the turn ends: `:model_load` is idle-only in
-// AlayaCore, so a session that is working keeps the list it has — and is asked the moment it stops, because the
-// alternative is a canvas holding a stale address and a stale key until its process happens to restart (#363).
-func TestAModelReloadWhileWorkingIsAskedForWhenTheTurnEnds(t *testing.T) {
+// A model list written in the middle of a turn is read in the middle of it: `:model-load` is no longer a
+// command a busy session refuses, and the task in flight holds the model it started with, so what the file
+// now says lands on the next prompt rather than under the answer being written (#363's deferral is gone with
+// the refusal it worked around).
+func TestAModelReloadIsAskedForWhileAWorkIsRunning(t *testing.T) {
 	fs := openFakeSession(t)
 	session, watcher, log := fs.session, fs.watcher, fs.log
 
@@ -548,36 +549,23 @@ func TestAModelReloadWhileWorkingIsAskedForWhenTheTurnEnds(t *testing.T) {
 	if !session.Busy() {
 		t.Fatal("the prompt did not open a turn")
 	}
-	if session.ReloadModels() {
-		t.Fatal("a session in the middle of a turn was told to reload: the agent would refuse it")
-	}
-	if frames, err := os.ReadFile(log); err == nil && strings.Contains(string(frames), "model_load") {
-		t.Fatalf("model_load was written into a running turn: %s", frames)
-	}
 
-	// The turn ends, and the deferred reload goes out with it: the agent re-reads the file and restates the list.
-	watcher.waitFor(t, "the end of the turn", func(event Event) bool { return event.Type == "done" })
-	restated := watcher.waitFor(t, "the list the agent restated after the reload", func(event Event) bool {
+	session.ReloadModels()
+	// The command went out into the turn that is running, and it did not end it: nothing here waits for the
+	// agent to be idle any more.
+	if !session.Busy() {
+		t.Error("the reload ended the turn it was asked during")
+	}
+	if frames, err := os.ReadFile(log); err == nil && !strings.Contains(string(frames), `"name":"model-load"`) {
+		t.Errorf("the agent was not told to reload while the turn was running: %s", frames)
+	}
+	restated := watcher.waitFor(t, "the list the agent restated", func(event Event) bool {
 		return event.Type == "models" && len(event.Models) == 1
 	})
 	if restated.Models[0].Name != "Fake / one" {
 		t.Errorf("restated list = %+v, want the one the fake agent read back", restated.Models)
 	}
-	frames, err := os.ReadFile(log)
-	if err != nil {
-		t.Fatalf("read the agent's frames: %v", err)
-	}
-	if !strings.Contains(string(frames), `"name":"model_load"`) {
-		t.Errorf("the agent was never told to reload: %s", frames)
-	}
-
-	// A session that is idle is told at once, and nothing is left over for the end of the next turn.
-	if !session.ReloadModels() {
-		t.Fatal("an idle session deferred a reload it could have sent")
-	}
-	if session.takeReload() {
-		t.Error("a reload that went out was still remembered for the next turn")
-	}
+	watcher.waitFor(t, "the end of the turn", func(event Event) bool { return event.Type == "done" })
 }
 
 // A setting change is the same stream as a question: one command, no prompt, and the agent's own
@@ -585,7 +573,7 @@ func TestAModelReloadWhileWorkingIsAskedForWhenTheTurnEnds(t *testing.T) {
 func TestSessionRelaysACommandAndTheAgentsStatement(t *testing.T) {
 	fs := openFakeSession(t)
 	session, watcher, log := fs.session, fs.watcher, fs.log
-	if err := session.Send(Request{Command: "model_set", Args: "2"}); err != nil {
+	if err := session.Send(Request{Command: "model-set", Args: "2"}); err != nil {
 		t.Fatalf("send: %v", err)
 	}
 	answered := watcher.waitFor(t, "the agent's answer to the command", func(event Event) bool {
@@ -602,7 +590,7 @@ func TestSessionRelaysACommandAndTheAgentsStatement(t *testing.T) {
 	}
 
 	frames, _ := os.ReadFile(log)
-	if !strings.Contains(string(frames), `"name":"model_set"`) || !strings.Contains(string(frames), `"args":"2"`) {
+	if !strings.Contains(string(frames), `"name":"model-set"`) || !strings.Contains(string(frames), `"args":"2"`) {
 		t.Fatalf("the command was not forwarded: %q", string(frames))
 	}
 	if strings.Contains(string(frames), "UE") {
@@ -611,7 +599,7 @@ func TestSessionRelaysACommandAndTheAgentsStatement(t *testing.T) {
 }
 
 // A cancel carries the word the panel chose, and the server forwards it rather than translating it:
-// `keep_steering` is AlayaCore's own argument, and the two fates it picks between — the queue dropped with
+// `keep-steering` is AlayaCore's own argument, and the two fates it picks between — the queue dropped with
 // the task, or left to run as the next prompt — are AlayaCore's to carry out. An empty word is the bare
 // cancel the socket-closed path sends, and it has to stay an empty word rather than vanish: the frame the
 // agent reads is `args` present and empty, not `args` missing.
@@ -619,11 +607,11 @@ func TestCancelForwardsTheWordThePanelChose(t *testing.T) {
 	fs := openFakeSession(t)
 	session, log := fs.session, fs.log
 
-	if err := session.Cancel("keep_steering"); err != nil {
+	if err := session.Cancel("keep-steering"); err != nil {
 		t.Fatalf("cancel: %v", err)
 	}
 	kept := waitForFrame(t, log, func(frames string) bool { return strings.Contains(frames, `"name":"cancel"`) })
-	if !strings.Contains(kept, `"args":"keep_steering"`) {
+	if !strings.Contains(kept, `"args":"keep-steering"`) {
 		t.Fatalf("the word the panel chose was not forwarded: %q", kept)
 	}
 
@@ -657,7 +645,7 @@ func waitForFrame(t *testing.T, log string, done func(frames string) bool) strin
 func TestSessionRelaysARejection(t *testing.T) {
 	fs := openFakeSession(t)
 	session, watcher := fs.session, fs.watcher
-	if err := session.Send(Request{Command: "model_set", Args: "99"}); err != nil {
+	if err := session.Send(Request{Command: "model-set", Args: "99"}); err != nil {
 		t.Fatalf("send: %v", err)
 	}
 	rejected := watcher.waitFor(t, "the agent's rejection", func(event Event) bool {
@@ -758,19 +746,19 @@ func TestSessionLogsWhereItsTurnsGo(t *testing.T) {
 	t.Cleanup(func() { stopWatching() })
 
 	line := logged.String()
-	for _, want := range []string{"sending to", `"Fake / one"`, "http://127.0.0.1:1/v1", "model m", "openai"} {
+	for _, want := range []string{"sending to", `"Fake / one"`, "http://127.0.0.1:1/v1", "model m", "openai-chat-completions"} {
 		if !strings.Contains(line, want) {
 			t.Errorf("connect log = %q, want it to contain %q", line, want)
 		}
 	}
 	if strings.Contains(line, "secret-key") {
-		t.Errorf("connect log = %q, carries an api_key", line)
+		t.Errorf("connect log = %q, carries an api-key", line)
 	}
 
 	// Switching model is a switch of server, so the pump says so — and says it once, not on every restatement.
 	logged.Reset()
-	if err := connected.Session.Send(Request{Command: "model_set", Args: "2"}); err != nil {
-		t.Fatalf("send model_set: %v", err)
+	if err := connected.Session.Send(Request{Command: "model-set", Args: "2"}); err != nil {
+		t.Fatalf("send model-set: %v", err)
 	}
 	watcher.waitFor(t, "the model the agent switched to", func(event Event) bool {
 		return event.Type == "model" && event.Active != nil && event.Active.Name == "Fake / two"
@@ -781,8 +769,8 @@ func TestSessionLogsWhereItsTurnsGo(t *testing.T) {
 
 	// A model frame that says the same thing again is the agent restating itself, which is not news.
 	logged.Reset()
-	if err := connected.Session.Send(Request{Command: "model_set", Args: "2"}); err != nil {
-		t.Fatalf("send model_set: %v", err)
+	if err := connected.Session.Send(Request{Command: "model-set", Args: "2"}); err != nil {
+		t.Fatalf("send model-set: %v", err)
 	}
 	time.Sleep(100 * time.Millisecond)
 	if line := logged.String(); strings.Contains(line, "sending to") {

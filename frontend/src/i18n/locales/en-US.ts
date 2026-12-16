@@ -825,8 +825,10 @@ export default {
             apiKeyKeepHint: "Leave empty to keep the stored key",
             apiKeyStored: "A key is stored on the server; it is never sent to this page.",
             apiKeyMissing: "No key",
-            protocolOpenAI: "OpenAI Chat Completion",
-            protocolAnthropic: "Anthropic Messages",
+            protocolOpenAIChatCompletions: "OpenAI Chat Completions",
+            protocolOpenAIResponses: "OpenAI Responses",
+            protocolAnthropicMessages: "Anthropic Messages",
+            protocolGoogleGenerateContent: "Google Generate Content",
             dictationLanguage: "Dictation language",
             dictationLanguageNote:
                 "Tells the speech server which language to expect. Some servers decode strictly by it: with the wrong choice, Chinese comes back as English or as nonsense — and with Chinese chosen, the English words inside a sentence still come out right. It takes effect on the next press of the microphone.",
@@ -855,7 +857,7 @@ export default {
             modelReasoningField: "Reasoning field",
             modelSerialToolCalls: "Run tool calls one at a time",
             modelInputModalities: "Input types",
-            modelInputModalitiesUnrestricted: "Not declared — the protocol decides (OpenAI format: images, audio, video; Anthropic: images, documents).",
+            modelInputModalitiesUnrestricted: "Not declared — the protocol decides (Chat Completions: images, audio, video; Responses: images, documents, audio; Anthropic: images, documents; Gemini: all four).",
             modelInputModalitiesNote: "Text always goes. A type that is not ticked is replaced with a note saying it was not delivered, rather than sent.",
             modelInputModalitiesNone: "Nothing ticked: this model is sent text only, and every medium becomes a note.",
             modality: {

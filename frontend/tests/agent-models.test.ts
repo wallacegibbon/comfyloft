@@ -13,9 +13,9 @@ const { emptyModelDraft, modelDraftComplete, modelDraftOf, modelSyncPayload, rea
 const model = (overrides: Partial<Parameters<typeof modelSyncPayload>[0][number]> = {}): Parameters<typeof modelSyncPayload>[0][number] => ({
     id: 1,
     name: "DeepSeek / Flash",
-    protocolType: "openai",
+    protocolType: "openai-chat-completions",
     baseUrl: "https://api.deepseek.com",
-    modelName: "deepseek-flash",
+    modelId: "deepseek-flash",
     contextLimit: 1000000,
     maxTokens: 65536,
     reasoning0: { thinking: { type: "disabled" } },
@@ -33,14 +33,14 @@ const draftOf = (overrides: Partial<typeof model> = {}) => modelDraftOf(model(ov
 
 describe("modelSyncPayload", () => {
     it("sends every model on screen, by id, and never a key", () => {
-        const payload = modelSyncPayload([model(), model({ id: 2, name: "Qwen", modelName: "qwen3.8-27b", protocolType: "anthropic" })]);
+        const payload = modelSyncPayload([model(), model({ id: 2, name: "Qwen", modelId: "qwen3.8-27b", protocolType: "anthropic-messages" })]);
 
         expect(payload).toEqual([
-            { id: 1, name: "DeepSeek / Flash", protocol_type: "openai", base_url: "https://api.deepseek.com", model_name: "deepseek-flash" },
-            { id: 2, name: "Qwen", protocol_type: "anthropic", base_url: "https://api.deepseek.com", model_name: "qwen3.8-27b" },
+            { id: 1, name: "DeepSeek / Flash", "protocol-type": "openai-chat-completions", "base-url": "https://api.deepseek.com", "model-id": "deepseek-flash" },
+            { id: 2, name: "Qwen", "protocol-type": "anthropic-messages", "base-url": "https://api.deepseek.com", "model-id": "qwen3.8-27b" },
         ]);
         // The one thing a canvas has never been shown: `hasKey` is on screen, the key is not.
-        expect(JSON.stringify(payload)).not.toContain("api_key");
+        expect(JSON.stringify(payload)).not.toContain("api-key");
     });
 
     it("leaves out a model that was deleted, which is the whole of a delete", () => {
@@ -50,11 +50,11 @@ describe("modelSyncPayload", () => {
     });
 
     it("adds the draft after the models that are already there, key and all", () => {
-        const change = { kind: "add" as const, draft: { ...emptyModelDraft, name: "  New / Claude ", modelId: " claude-haiku-4 ", baseUrl: " https://api.anthropic.com ", protocol: "anthropic" as const, apiKey: " sk-new " } };
+        const change = { kind: "add" as const, draft: { ...emptyModelDraft, name: "  New / Claude ", modelId: " claude-haiku-4 ", baseUrl: " https://api.anthropic.com ", protocol: "anthropic-messages" as const, apiKey: " sk-new " } };
         const payload = modelSyncPayload([model()], change);
 
         expect(payload).toHaveLength(2);
-        expect(payload[1]).toMatchObject({ name: "New / Claude", protocol_type: "anthropic", base_url: "https://api.anthropic.com", model_name: "claude-haiku-4", api_key: "sk-new" });
+        expect(payload[1]).toMatchObject({ name: "New / Claude", "protocol-type": "anthropic-messages", "base-url": "https://api.anthropic.com", "model-id": "claude-haiku-4", "api-key": "sk-new" });
         // A new model has no id: the agent assigns ids when it writes the list.
         expect(payload[1]).not.toHaveProperty("id");
     });
@@ -62,7 +62,7 @@ describe("modelSyncPayload", () => {
     it("leaves the key out of a new model that has none, rather than sending an empty one", () => {
         const payload = modelSyncPayload([], { kind: "add", draft: { ...emptyModelDraft, name: "Local", modelId: "qwen", baseUrl: "http://127.0.0.1:9999/v1" } });
 
-        expect(payload[0]).not.toHaveProperty("api_key");
+        expect(payload[0]).not.toHaveProperty("api-key");
     });
 
     it("changes a model in the place it stands, and keeps its id", () => {
@@ -71,25 +71,34 @@ describe("modelSyncPayload", () => {
         expect(payload).toHaveLength(2);
         expect(payload[1]).toMatchObject({ id: 2, name: "Renamed" });
         // An empty key field is how a stored key is kept: nothing is said about it.
-        expect(payload[1]).not.toHaveProperty("api_key");
+        expect(payload[1]).not.toHaveProperty("api-key");
     });
 
     it("sends a key that was retyped, which is how one is rotated", () => {
         const payload = modelSyncPayload([model()], { kind: "edit", id: 1, draft: { ...modelDraftOf(model()), apiKey: "sk-rotated" } });
 
-        expect(payload[0]).toMatchObject({ id: 1, name: "DeepSeek / Flash", api_key: "sk-rotated" });
+        expect(payload[0]).toMatchObject({ id: 1, name: "DeepSeek / Flash", "api-key": "sk-rotated" });
     });
 
     it("reads an unknown protocol as the one every provider speaks", () => {
         const payload = modelSyncPayload([model({ protocolType: undefined })]);
 
-        expect(payload[0].protocol_type).toBe("openai");
+        expect(payload[0]["protocol-type"]).toBe("openai-chat-completions");
+    });
+
+    // A file written before v22 names a vendor rather than a wire, and the two words have one wire each. The
+    // form shows the one the old word meant rather than choosing one silently, which is what makes the first
+    // save a conversion of that file rather than a change to it.
+    it("reads the vendor a pre-v22 file named as the wire it meant", () => {
+        expect(modelDraftOf(model({ protocolType: "openai" })).protocol).toBe("openai-chat-completions");
+        expect(modelDraftOf(model({ protocolType: "anthropic" })).protocol).toBe("anthropic-messages");
+        expect(modelSyncPayload([model({ protocolType: "anthropic" })])[0]["protocol-type"]).toBe("anthropic-messages");
     });
 });
 
 describe("modelDraftOf", () => {
     it("fills the form from the model, with the key it cannot know left empty", () => {
-        expect(modelDraftOf(model({ protocolType: "anthropic" }))).toMatchObject({ name: "DeepSeek / Flash", modelId: "deepseek-flash", baseUrl: "https://api.deepseek.com", protocol: "anthropic", apiKey: "" });
+        expect(modelDraftOf(model({ protocolType: "anthropic-messages" }))).toMatchObject({ name: "DeepSeek / Flash", modelId: "deepseek-flash", baseUrl: "https://api.deepseek.com", protocol: "anthropic-messages", apiKey: "" });
     });
 
     // Every field of the entry is on the form (#249): what a form does not show is a value the user cannot set.
@@ -117,14 +126,14 @@ describe("the rest of a model's entry, as the form edits it", () => {
         });
 
         expect(payload[0]).toMatchObject({
-            context_limit: 200000,
-            max_tokens: 8192,
-            reasoning_field: "reasoning_text",
-            serial_tool_calls: false,
-            reasoning_0: { thinking: { type: "disabled" } },
+            "context-limit": 200000,
+            "max-tokens": 8192,
+            "reasoning-field": "reasoning_text",
+            "serial-tool-calls": false,
+            "reasoning-0": { thinking: { type: "disabled" } },
         });
         // An untouched block travels as itself: it was shown, so it is sent back.
-        expect(payload[0].reasoning_2).toEqual({ thinking: { type: "enabled" }, reasoning_effort: "xhigh" });
+        expect(payload[0]["reasoning-2"]).toEqual({ thinking: { type: "enabled" }, reasoning_effort: "xhigh" });
     });
 
     // A cleared box is an answer, where an empty key field is a silence: the form showed the block, so
@@ -132,19 +141,19 @@ describe("the rest of a model's entry, as the form edits it", () => {
     it("sends null for a block the user cleared", () => {
         const payload = modelSyncPayload([model()], { kind: "edit", id: 1, draft: { ...draftOf(), reasoning2: "   " } });
 
-        expect(payload[0].reasoning_2).toBeNull();
+        expect(payload[0]["reasoning-2"]).toBeNull();
     });
 
     it("sends an empty reasoning field as nothing, so the provider's default stands", () => {
         const payload = modelSyncPayload([model()], { kind: "edit", id: 1, draft: { ...draftOf(), reasoningField: "  " } });
 
-        expect(payload[0]).not.toHaveProperty("reasoning_field");
+        expect(payload[0]).not.toHaveProperty("reasoning-field");
     });
 
     it('counts a cleared token cap as the zero model.conf writes for "not set"', () => {
         const payload = modelSyncPayload([model()], { kind: "edit", id: 1, draft: { ...draftOf(), contextLimit: "", maxTokens: "abc" } });
 
-        expect(payload[0]).toMatchObject({ context_limit: 0, max_tokens: 0 });
+        expect(payload[0]).toMatchObject({ "context-limit": 0, "max-tokens": 0 });
     });
 });
 
@@ -161,23 +170,23 @@ describe("the input types a model declares", () => {
     it("sends the switch, off, as null — the one thing that removes the line", () => {
         const payload = modelSyncPayload([model()], { kind: "edit", id: 1, draft: { ...draftOf(), inputModalities: null } });
 
-        expect(payload[0]).toHaveProperty("input_modalities", null);
+        expect(payload[0]).toHaveProperty("input-modalities", null);
     });
 
     it("sends a list and an empty declaration as themselves", () => {
         const list = modelSyncPayload([model()], { kind: "edit", id: 1, draft: { ...draftOf(), inputModalities: ["image", "document"] } });
-        expect(list[0].input_modalities).toEqual(["image", "document"]);
+        expect(list[0]["input-modalities"]).toEqual(["image", "document"]);
 
         const none = modelSyncPayload([model()], { kind: "edit", id: 1, draft: { ...draftOf(), inputModalities: [] } });
-        expect(none[0].input_modalities).toEqual([]);
+        expect(none[0]["input-modalities"]).toEqual([]);
     });
 
     // Only the edited model's list travels: the others the page never opened keep what the server holds, which
-    // is where an `api_key` and a declaration it was not shown come from.
+    // is where an `api-key` and a declaration it was not shown come from.
     it("says nothing about a model the form did not open", () => {
         const payload = modelSyncPayload([model(), model({ id: 2 })], { kind: "delete", id: 2 });
 
-        expect(payload[0]).not.toHaveProperty("input_modalities");
+        expect(payload[0]).not.toHaveProperty("input-modalities");
     });
 
     it("keeps the words this build does not know when a box is ticked", () => {

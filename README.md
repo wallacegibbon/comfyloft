@@ -225,7 +225,7 @@ these, the canvas never sees them:
 `GET /internal/folder_paths`, `GET /system_stats`, `POST /free`, `POST /interrupt`, `/queue`
 
 **AlayaCore** — spawned by the server, one process per prompt request
-(`alayacore --rawio --builtin-tools=read_file --skill <container> --config-path <dir>`), speaking its
+(`alayacore --rawio --builtin-tools=read-file --skill <container> --config-path <dir>`), speaking its
 own frame protocol on stdin/stdout. Its model list, model choice and skills are its own
 `model.conf`; the server names the directory and never reads it.
 

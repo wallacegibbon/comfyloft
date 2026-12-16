@@ -8,27 +8,54 @@ import (
 	"strings"
 )
 
-// The keys of one `model.conf` block, spelled as AlayaCore's `config` tags spell them. `reference` below is
-// the order they are written in, which is also the order AlayaCore's own writer emits: the field order of
-// its `modelConfig` struct.
+// The keys of one `model.conf` block, spelled as AlayaCore's `config` tags spell them. The order they are
+// written in is also the order AlayaCore's own writer emits: the field order of its `modelConfig` struct.
+//
+// Every one of these is hyphenated, which is v22's rule for a name the project invents: `mcp.conf` was
+// always kebab-case and `model.conf` was not, so one rule now covers both files and the wire vocabulary
+// beside them.
 const (
 	keyName            = "name"
-	keyProtocolType    = "protocol_type"
-	keyBaseURL         = "base_url"
-	keyAPIKey          = "api_key"
-	keyModelName       = "model_name"
-	keyContextLimit    = "context_limit"
-	keyMaxTokens       = "max_tokens"
-	keyReasoning0      = "reasoning_0"
-	keyReasoning1      = "reasoning_1"
-	keyReasoning2      = "reasoning_2"
-	keyReasoningField  = "reasoning_field"
-	keySerialToolCalls = "serial_tool_calls"
-	keyInputModalities = "input_modalities"
+	keyProtocolType    = "protocol-type"
+	keyBaseURL         = "base-url"
+	keyAPIKey          = "api-key"
+	keyModelID         = "model-id"
+	keyContextLimit    = "context-limit"
+	keyMaxTokens       = "max-tokens"
+	keyReasoning0      = "reasoning-0"
+	keyReasoning1      = "reasoning-1"
+	keyReasoning2      = "reasoning-2"
+	keyReasoningField  = "reasoning-field"
+	keySerialToolCalls = "serial-tool-calls"
+	keyInputModalities = "input-modalities"
 )
 
 // reasoningKeys are the three blocks, by level.
 var reasoningKeys = [3]string{keyReasoning0, keyReasoning1, keyReasoning2}
+
+// beforeV22 is the spelling each of these keys had before AlayaCore's v22, mapped to the key it is now.
+//
+// This is a rename of one setting, not a second setting: the same value under the name it had. AlayaCore
+// keeps no compatibility layer for it and ships a script that rewrites a file in place, but this editor is
+// what writes the file, and it is the one place a `model.conf` can be repaired from — a reader that could not
+// see the models in an existing file would leave every save refused for a field the form cannot fill, and the
+// operator would be back to a text editor. So an old key is read as what it always was, said once per block,
+// and written back in this build's spelling: the first save converts the file, and no line survives it twice.
+var beforeV22 = map[string]string{
+	"protocol_type":     keyProtocolType,
+	"base_url":          keyBaseURL,
+	"api_key":           keyAPIKey,
+	"model_name":        keyModelID,
+	"model_id":          keyModelID,
+	"context_limit":     keyContextLimit,
+	"max_tokens":        keyMaxTokens,
+	"reasoning_0":       keyReasoning0,
+	"reasoning_1":       keyReasoning1,
+	"reasoning_2":       keyReasoning2,
+	"reasoning_field":   keyReasoningField,
+	"serial_tool_calls": keySerialToolCalls,
+	"input_modalities":  keyInputModalities,
+}
 
 // Model is one block of `model.conf`: every field AlayaCore reads from it.
 //
@@ -36,11 +63,13 @@ var reasoningKeys = [3]string{keyReasoning0, keyReasoning1, keyReasoning2}
 // one field no canvas is ever shown; it is read so a rewrite can put it back, and it is why this file is
 // written with a mode only its owner can read.
 type Model struct {
-	Name            string
-	ProtocolType    string
-	BaseURL         string
-	APIKey          string
-	ModelName       string
+	Name         string
+	ProtocolType string
+	BaseURL      string
+	APIKey       string
+	// ModelID is the identifier the endpoint resolves, beside `Name`, which is the label a person reads. v22
+	// renamed it from `model_name`: the two are not the same thing, and the old name said the wrong one.
+	ModelID         string
 	ContextLimit    int
 	MaxTokens       int
 	Reasoning0      json.RawMessage
@@ -65,7 +94,7 @@ type Model struct {
 // It never fails: a file whose lines do not parse is still a list of models with some of their lines kept as
 // written, and `problems` says which, because the editor is the one place a broken `model.conf` can be
 // repaired from — an agent that will not start on it cannot be asked anything (`internal/app/session.go` in
-// AlayaCore). A block with neither `name` nor `model_name` is not a model: AlayaCore skips it on load, so it
+// AlayaCore). A block with neither `name` nor `model-id` is not a model: AlayaCore skips it on load, so it
 // is skipped here rather than shown as an empty row.
 func ParseModels(content []byte) (models []Model, problems []string) {
 	for _, lines := range blocks(string(content)) {
@@ -73,7 +102,7 @@ func ParseModels(content []byte) (models []Model, problems []string) {
 		model, readProblems := readModel(fields, &others)
 		model.extra = others
 		blockProblems = append(blockProblems, readProblems...)
-		if model.Name == "" && model.ModelName == "" {
+		if model.Name == "" && model.ModelID == "" {
 			continue
 		}
 		models = append(models, model)
@@ -92,14 +121,32 @@ func ParseModels(content []byte) (models []Model, problems []string) {
 // had to drop.
 //
 // A line this build cannot read is dropped and reported, not carried: AlayaCore cannot use it either — it
-// reports the same value and keeps the field at its zero (`context_limit: 262144k` is a model with no limit,
+// reports the same value and keeps the field at its zero (`context-limit: 262144k` is a model with no limit,
 // measured against the real binary) — and carrying it would state the same key twice the moment the user types
 // the value the form was showing as empty. What is *kept* is what another reader might use: a comment, and a key
 // this build does not know, which a newer AlayaCore may well read.
+//
+// A key this build used to spell differently is neither: it is the setting under the name it had, read into the
+// same field and reported once for the block, so that the next save writes one spelling and not two.
 func readModel(fields []field, extra *[]string) (Model, []string) {
 	var model Model
 	var problems []string
+	// `seen` is by the key this build spells, so a block that states both spellings of one setting is caught
+	// here rather than written with both. The first is the value, as a duplicate raw key is in `parseBlock`.
+	seen := map[string]bool{}
+	renamed := 0
 	for _, f := range fields {
+		key, older := beforeV22[f.key]
+		if !older {
+			key = f.key
+		} else {
+			renamed++
+		}
+		if seen[key] {
+			problems = append(problems, "duplicate key "+strconv.Quote(f.key)+": the first value is kept, this line is dropped")
+			continue
+		}
+		seen[key] = true
 		// `keep` is for the two things that stay in the file; `drop` is for a value nobody can use.
 		keep := func(problem string) {
 			*extra = append(*extra, f.raw)
@@ -108,7 +155,7 @@ func readModel(fields []field, extra *[]string) (Model, []string) {
 		drop := func(problem string) {
 			problems = append(problems, problem)
 		}
-		switch f.key {
+		switch key {
 		case keyName:
 			model.Name = f.value
 		case keyProtocolType:
@@ -117,12 +164,12 @@ func readModel(fields []field, extra *[]string) (Model, []string) {
 			model.BaseURL = f.value
 		case keyAPIKey:
 			model.APIKey = f.value
-		case keyModelName:
-			model.ModelName = f.value
+		case keyModelID:
+			model.ModelID = f.value
 		case keyReasoningField:
 			model.ReasoningField = f.value
 		case keyContextLimit, keyMaxTokens:
-			// An empty value is "unset" to AlayaCore (`setField` returns on one), so `context_limit:` is a
+			// An empty value is "unset" to AlayaCore (`setField` returns on one), so `context-limit:` is a
 			// model with no limit rather than a broken line.
 			if f.value == "" {
 				continue
@@ -132,7 +179,7 @@ func readModel(fields []field, extra *[]string) (Model, []string) {
 				drop(fmt.Sprintf("%s: %q is not a number — dropped, so the model has none", f.key, f.value))
 				continue
 			}
-			if f.key == keyContextLimit {
+			if key == keyContextLimit {
 				model.ContextLimit = value
 			} else {
 				model.MaxTokens = value
@@ -155,7 +202,7 @@ func readModel(fields []field, extra *[]string) (Model, []string) {
 				continue
 			}
 			block := json.RawMessage(f.value)
-			switch f.key {
+			switch key {
 			case keyReasoning0:
 				model.Reasoning0 = block
 			case keyReasoning1:
@@ -180,6 +227,11 @@ func readModel(fields []field, extra *[]string) (Model, []string) {
 			keep(fmt.Sprintf("%s: not a key this build writes — kept as written", f.key))
 		}
 	}
+	if renamed > 0 {
+		// One sentence for the block, not one per line: the file is in the older vocabulary, and what will
+		// happen to it is the same for every line in it.
+		problems = append(problems, fmt.Sprintf("%d key(s) are spelled the way `model.conf` was written before v22 — read as they were, and written back in this build's", renamed))
+	}
 	return model, problems
 }
 
@@ -195,13 +247,13 @@ func FormatModels(models []Model) []byte {
 
 func (m Model) format() string {
 	var w blockWriter
-	// The five strings have no `omitempty` in AlayaCore's struct, so they are always stated — `api_key: ""`
-	// is how a model with no key says so, and it is what `:model_list` reports back as `hasKey: false`.
+	// The five strings have no `omitempty` in AlayaCore's struct, so they are always stated — `api-key: ""`
+	// is how a model with no key says so, and it is what the model list reports back as `hasKey: false`.
 	w.line(keyName, quote(m.Name))
 	w.line(keyProtocolType, quote(m.ProtocolType))
 	w.line(keyBaseURL, quote(m.BaseURL))
 	w.line(keyAPIKey, quote(m.APIKey))
-	w.line(keyModelName, quote(m.ModelName))
+	w.line(keyModelID, quote(m.ModelID))
 	if m.ContextLimit != 0 {
 		w.line(keyContextLimit, strconv.Itoa(m.ContextLimit))
 	}
@@ -235,34 +287,34 @@ func (m Model) format() string {
 // every later process can use.
 //
 // The rules are AlayaCore's `validateModel` and `baseURLProblem` (`internal/agent/model_manager.go` there),
-// field for field: a block with neither a name nor a model name is dropped whole, then `protocol_type`,
-// `base_url` and `model_name` are required, and the input modalities have to be words it knows. They are
-// copied rather than guessed because the failure they prevent is silent: a rejected block is a model that
-// disappears from the picker, and the only trace is a line on the agent's stderr at the next start.
+// field for field: a block with neither a name nor a model id is dropped whole, then `protocol-type`,
+// `base-url` and `model-id` are required, the protocol has to be one this build dispatches on — matched
+// exactly, as it is there, where it used to be matched case-insensitively — and the input modalities have to
+// be words it knows. They are copied rather than guessed because the failure they prevent is silent: a
+// rejected block is a model that disappears from the picker, and the only trace is a line on the agent's
+// stderr at the next start.
 func (m Model) Validate() []string {
 	var problems []string
-	if m.Name == "" && m.ModelName == "" {
+	if m.Name == "" && m.ModelID == "" {
 		problems = append(problems, "a model needs a name")
 	}
-	switch strings.ToLower(strings.TrimSpace(m.ProtocolType)) {
-	case "":
-		problems = append(problems, "missing required field protocol_type (openai or anthropic)")
-	case "openai", "anthropic":
-	default:
-		problems = append(problems, fmt.Sprintf("unknown protocol_type %q (expected openai or anthropic)", m.ProtocolType))
+	if m.ProtocolType == "" {
+		problems = append(problems, "missing required field protocol-type ("+strings.Join(protocolTypes, ", ")+")")
+	} else if !knownProtocolType(m.ProtocolType) {
+		problems = append(problems, fmt.Sprintf("unknown protocol-type %q (expected one of %s)", m.ProtocolType, strings.Join(protocolTypes, ", ")))
 	}
 	switch {
 	case m.BaseURL == "":
-		problems = append(problems, "missing required field base_url")
+		problems = append(problems, "missing required field base-url")
 	case baseURLProblem(m.BaseURL) != "":
-		problems = append(problems, fmt.Sprintf("invalid base_url %q: %s", m.BaseURL, baseURLProblem(m.BaseURL)))
+		problems = append(problems, fmt.Sprintf("invalid base-url %q: %s", m.BaseURL, baseURLProblem(m.BaseURL)))
 	}
-	if m.ModelName == "" {
-		problems = append(problems, "missing required field model_name")
+	if m.ModelID == "" {
+		problems = append(problems, "missing required field model-id")
 	}
 	for _, modality := range m.InputModalities {
 		if !knownModalities[modality] {
-			problems = append(problems, fmt.Sprintf("unknown input_modalities value %q (expected some of %s)", modality, modalityWords))
+			problems = append(problems, fmt.Sprintf("unknown input-modalities value %q (expected some of %s)", modality, modalityWords))
 		}
 	}
 	for level, block := range [3]json.RawMessage{m.Reasoning0, m.Reasoning1, m.Reasoning2} {
@@ -277,7 +329,29 @@ func (m Model) Validate() []string {
 	return problems
 }
 
-// knownModalities is the vocabulary `input_modalities` is drawn from — AlayaCore's `protocol.PlaneKinds` for
+// protocolTypes is the vocabulary `protocol-type` is drawn from, in AlayaCore's declaration order: the
+// protocols it dispatches on, each naming a wire rather than a vendor — `openai-chat-completions` is what
+// DeepSeek, Qwen and Ollama serve too. v22 renamed the two words that named a vendor and added two
+// protocols; a file naming `openai` or `anthropic` is rejected at load.
+var protocolTypes = []string{
+	"openai-chat-completions",
+	"openai-responses",
+	"anthropic-messages",
+	"google-generate-content",
+}
+
+// knownProtocolType reports whether this names a protocol AlayaCore speaks, exactly — it lowercases nothing,
+// which is what changed at v22 (`protocol.KnownProtocolType` there).
+func knownProtocolType(protocol string) bool {
+	for _, known := range protocolTypes {
+		if protocol == known {
+			return true
+		}
+	}
+	return false
+}
+
+// knownModalities is the vocabulary `input-modalities` is drawn from — AlayaCore's `protocol.PlaneKinds` for
 // the user plane. `text` costs nothing to list and is never filtered; the other four are the media a message
 // can carry.
 var knownModalities = map[string]bool{

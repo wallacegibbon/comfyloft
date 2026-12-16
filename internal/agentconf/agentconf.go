@@ -9,8 +9,8 @@
 //
 // **Why the server writes these files at all.** `mcp.conf` has always been the server's: the bridge
 // AlayaCore starts is the server's to point it at (`writeMCPConf`). `model.conf` became the server's when
-// AlayaCore's wire version 19 removed `:model_sync` — the command that rewrote the file from a list sent
-// over the wire — leaving `:model_load`, which only re-reads the file a running process already has on disk
+// AlayaCore's wire version 19 removed `:model-sync` — the command that rewrote the file from a list sent
+// over the wire — leaving `:model-load`, which only re-reads the file a running process already has on disk
 // (its `docs/commands.md`). So the choice was never "the server writes it or AlayaCore does": after v19 the
 // alternatives are "the server writes it" and "models cannot be edited from the canvas at all". An editor
 // that needed an agent process to answer could not even repair a `model.conf` that stops the agent from

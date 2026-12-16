@@ -1,7 +1,7 @@
 /**
  * The two numbers the agent reports about itself, written the way its own status bar writes them.
  *
- * Nothing here is measured or estimated: `context_tokens`, `step_tps` and `ttft_ms` come down the socket
+ * Nothing here is measured or estimated: `context-tokens`, `step-tps` and `ttft-ms` come down the socket
  * exactly as AlayaCore stated them (#224), and this is only how they read. The format is AlayaCore's own
  * (`formatTokenCount` and the two segments in `internal/adapters/terminal/tui_status.go`), so the panel
  * and the agent's terminal never disagree about the same session:

@@ -125,6 +125,13 @@ const DYNAMIC_PREFIXES = new Map([
         },
     ],
     [
+        "config.preferences",
+        {
+            values: ["protocolOpenAIChatCompletions", "protocolOpenAIResponses", "protocolAnthropicMessages", "protocolGoogleGenerateContent"],
+            why: "the suffix is a protocol's label key, from MODEL_PROTOCOLS in lib/agent-models.ts — the four protocols a model may name, each spelled for the wire it speaks rather than the vendor behind it",
+        },
+    ],
+    [
         "canvas.change",
         {
             values: ["delete", "restore", "create", "update", "move", "resize", "connect", "disconnect", "canvas"],

@@ -73,12 +73,12 @@ func TestSpawnStartsTheAgentAndReportsItsModel(t *testing.T) {
 	if version == nil {
 		t.Fatalf("no version frame; the message protocol cannot be checked at startup: %v", messages)
 	}
-	if version["message_version"] == nil || version["core_version"] == nil {
+	if version["message-version"] == nil || version["core-version"] == nil {
 		t.Errorf("version frame = %v", version)
 	}
 	// A fresh config directory comes with the agent's own default, which is what the canvas shows
 	// when nothing has been configured yet.
-	if model == nil || model["active_name"] == "" {
+	if model == nil || model["active-name"] == "" {
 		t.Errorf("model frame = %v; the canvas needs the active model to display it", model)
 	}
 }

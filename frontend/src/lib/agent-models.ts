@@ -7,7 +7,7 @@ import type { AgentModelEdit } from "@/services/api/agent-models";
  * The list is `model.conf`, and the server writes it (`internal/server/routes_models.go`). A page sends the
  * **whole** list — "these models, in this order" — so a model that is missing is a model that is deleted.
  *
- * What a page cannot send is the part it has never been shown: the `api_key`. So an existing model travels by
+ * What a page cannot send is the part it has never been shown: the `api-key`. So an existing model travels by
  * id and the fields on this screen, and a key travels only when this page has one to give: a model being
  * created, or one whose key the user has just retyped. An empty key field says nothing and changes nothing.
  *
@@ -16,7 +16,23 @@ import type { AgentModelEdit } from "@/services/api/agent-models";
  * time. The reasoning blocks are the one place where a blank field is an answer — a form showed the value,
  * so clearing the box removes the block, which is sent as `null`.
  */
-export type ModelProtocol = "openai" | "anthropic";
+/**
+ * The protocols a model may name, in the order the form offers them, each with the key its name is drawn by.
+ *
+ * The values are AlayaCore's vocabulary, and every one of them is a wire rather than a vendor:
+ * `openai-chat-completions` is also what DeepSeek, Qwen and Ollama serve, and `anthropic-messages` is what an
+ * endpoint speaks it under another vendor's name. v22 renamed the two words that named a vendor and added two
+ * protocols; a `model.conf` naming `openai` or `anthropic` is refused at load, so these four are what the form
+ * can write. The two surfaces that name a protocol read this one list, so a fifth arrives in one place.
+ */
+export const MODEL_PROTOCOLS = [
+    { value: "openai-chat-completions", label: "protocolOpenAIChatCompletions" },
+    { value: "openai-responses", label: "protocolOpenAIResponses" },
+    { value: "anthropic-messages", label: "protocolAnthropicMessages" },
+    { value: "google-generate-content", label: "protocolGoogleGenerateContent" },
+] as const;
+
+export type ModelProtocol = (typeof MODEL_PROTOCOLS)[number]["value"];
 
 /** The fields a model is added or changed with. Numbers stay text so a half-typed one is not a `NaN`. */
 export type ModelDraft = {
@@ -39,7 +55,7 @@ export type ModelDraft = {
     /**
      * Which input modalities the model declares, or `null` for "not declared".
      *
-     * Three states, and the form can express all three: `null` writes no `input_modalities` line at all, so
+     * Three states, and the form can express all three: `null` writes no `input-modalities` line at all, so
      * the protocol decides what the model is sent; `[]` declares that it takes no media; a list declares
      * exactly that list. `text` is never filtered by AlayaCore — a message is text — so `[]` and `["text"]`
      * are one model, which is why the form has no text box and keeps whatever spelling it was handed.
@@ -75,7 +91,7 @@ export const emptyModelDraft: ModelDraft = {
     name: "",
     modelId: "",
     baseUrl: "",
-    protocol: "openai",
+    protocol: "openai-chat-completions",
     apiKey: "",
     contextLimit: "",
     maxTokens: "",
@@ -91,7 +107,7 @@ export const emptyModelDraft: ModelDraft = {
 export function modelDraftOf(model: AgentModel): ModelDraft {
     return {
         name: model.name,
-        modelId: model.modelName ?? "",
+        modelId: model.modelId ?? "",
         baseUrl: model.baseUrl ?? "",
         protocol: protocolOf(model.protocolType),
         apiKey: "",
@@ -182,9 +198,9 @@ function entryOf(model: AgentModel): AgentModelEdit {
     return {
         id: model.id,
         name: model.name,
-        protocol_type: protocolOf(model.protocolType),
-        base_url: model.baseUrl ?? "",
-        model_name: model.modelName ?? "",
+        "protocol-type": protocolOf(model.protocolType),
+        "base-url": model.baseUrl ?? "",
+        "model-id": model.modelId ?? "",
     };
 }
 
@@ -192,26 +208,26 @@ function entryOf(model: AgentModel): AgentModelEdit {
 function editableOf(draft: ModelDraft): AgentModelEdit {
     const entry: AgentModelEdit = {
         name: draft.name.trim(),
-        protocol_type: draft.protocol,
-        base_url: draft.baseUrl.trim(),
-        model_name: draft.modelId.trim(),
-        context_limit: count(draft.contextLimit),
-        max_tokens: count(draft.maxTokens),
+        "protocol-type": draft.protocol,
+        "base-url": draft.baseUrl.trim(),
+        "model-id": draft.modelId.trim(),
+        "context-limit": count(draft.contextLimit),
+        "max-tokens": count(draft.maxTokens),
         // `null` is an answer — the box was cleared — and absent is not (`entryOf` sends no blocks at all).
-        reasoning_0: reasoningValue(draft.reasoning0),
-        reasoning_1: reasoningValue(draft.reasoning1),
-        reasoning_2: reasoningValue(draft.reasoning2),
-        serial_tool_calls: draft.serialToolCalls,
+        "reasoning-0": reasoningValue(draft.reasoning0),
+        "reasoning-1": reasoningValue(draft.reasoning1),
+        "reasoning-2": reasoningValue(draft.reasoning2),
+        "serial-tool-calls": draft.serialToolCalls,
         // Always sent, `null` included: a switch turned off is an answer ("no line in model.conf"), and a
         // field left out would keep the stored declaration instead — the opposite of what was chosen.
-        input_modalities: draft.inputModalities,
+        "input-modalities": draft.inputModalities,
     };
     // A field left empty says nothing rather than "no field": the provider's default is the absence.
     const reasoningField = draft.reasoningField.trim();
-    if (reasoningField) entry.reasoning_field = reasoningField;
+    if (reasoningField) entry["reasoning-field"] = reasoningField;
     // An empty key is no answer, not an empty key: the field is how a stored key is kept.
     const key = draft.apiKey.trim();
-    if (key) entry.api_key = key;
+    if (key) entry["api-key"] = key;
     return entry;
 }
 
@@ -226,7 +242,22 @@ function reasoningValue(text: string): unknown {
     return text.trim() ? JSON.parse(text) : null;
 }
 
-/** The protocol, by the two names AlayaCore knows. Anything else is the one every provider speaks. */
+/**
+ * The protocol a stored value names, as one of the four the form can write.
+ *
+ * A value from before v22 names a vendor rather than a wire, and each of the two has one wire: `openai` is
+ * `openai-chat-completions` and `anthropic` is `anthropic-messages`. Anything else — a protocol this build
+ * has not heard of — is the one every provider speaks, which is what the form has always defaulted to.
+ */
 function protocolOf(protocol: string | undefined): ModelProtocol {
-    return protocol === "anthropic" ? "anthropic" : "openai";
+    switch (protocol) {
+        case "openai-responses":
+        case "anthropic-messages":
+        case "google-generate-content":
+            return protocol;
+        case "anthropic":
+            return "anthropic-messages";
+        default:
+            return "openai-chat-completions";
+    }
 }

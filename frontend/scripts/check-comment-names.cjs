@@ -55,7 +55,6 @@ const OUTSIDE = {
     "internal/agentconf/agentconf.go": ["claimKey", "validKeyPattern", "escapeQuotedStr"], // internal/config there
     "internal/agentconf/models.go": ["modelConfig", "setField", "validateModel"], // agent/model_config.go, model_manager.go there
     "internal/agentconf/models_test.go": ["modelConfig"], // the struct the format is a rendering of
-    "internal/agent/sessions.go": ["cmdIdle"], // the command registry's idle-only class, in AlayaCore
     // The 4 KiB ceiling on what a server's `initialize.instructions` may add to the prompt, and the function
     // that applies it: both are AlayaCore's (`internal/mcp/initializer.go`), and the two comments are about
     // why the text this server serves has a size limit.

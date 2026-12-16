@@ -9,7 +9,7 @@ import (
 
 // slowAgent says `ready` only after a second, which is what a real one does while it loads its models.
 const slowAgent = `#!/bin/sh
-printf 'SM{"type":"model_list","data":{"models":[]}}\n'
+printf 'SM{"type":"model-list","data":{"models":[]}}\n'
 sleep 1
 printf 'SM{"type":"session","data":{"state":"ready"}}\n'
 while IFS= read -r line; do :; done

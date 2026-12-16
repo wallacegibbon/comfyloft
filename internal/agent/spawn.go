@@ -70,7 +70,7 @@ type SpawnOptions struct {
 
 // args builds the command line. Built-in tools are always disabled: this route asks an agent for
 // words, and a request must not be able to hand itself a shell. The model is not a flag: it is set
-// with `CI model_set` once the session is ready, which is where the agent reports the outcome.
+// with `CI model-set` once the session is ready, which is where the agent reports the outcome.
 func (o SpawnOptions) args() []string {
 	args := []string{"--rawio", "--builtin-tools=" + o.Tools}
 	if o.AutoSummarize > 0 {
@@ -204,9 +204,9 @@ func isDelta(tag string) bool {
 	return tag == TagAssistantXDelta || tag == TagAssistantFDelta || tag == TagUserFDelta
 }
 
-// reAPIKey matches the value of an api_key field in a frame body. `SM model_list` carries every key
+// reAPIKey matches the value of an api-key field in a frame body. `SM model-list` carries every key
 // from model.conf in cleartext; the transcript is worth having, the keys in it are not.
-var reAPIKey = regexp.MustCompile(`("api_key":\s*)"(?:[^"\\]|\\.)*"`)
+var reAPIKey = regexp.MustCompile(`("api-key":\s*)"(?:[^"\\]|\\.)*"`)
 
 func redactKeys(value string) string {
 	return reAPIKey.ReplaceAllString(value, `$1"***"`)

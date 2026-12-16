@@ -5,7 +5,7 @@ import { Pencil, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/kit/button";
 import { Tooltip } from "@/components/kit/tooltip";
 import { AgentModelDialog } from "@/components/settings/agent-model-dialog";
-import { emptyModelDraft, modelDraftOf, modelSyncPayload, type ModelChange, type ModelDraft } from "@/lib/agent-models";
+import { emptyModelDraft, MODEL_PROTOCOLS, modelDraftOf, modelSyncPayload, type ModelChange, type ModelDraft } from "@/lib/agent-models";
 import type { AgentModel } from "@/services/api/agent";
 import { loadAgentModels, saveAgentModels } from "@/services/api/agent-models";
 import { apiErrorMessage } from "@/services/api/http";
@@ -21,7 +21,7 @@ import { useConfigStore } from "@/stores/use-config-store";
  * written, and the answer is the list as it now stands.
  *
  * A running agent reads the file when it starts, so the server tells every live one to read it again
- * (`model_load`) — that is the one thing about this window an agent hears.
+ * (`model-load`) — that is the one thing about this window an agent hears.
  *
  * The two edits are dialogs (`agent-model-dialog`) rather than a row of inputs under the list: a model is a
  * small document — a name, an id, an address, a protocol, a key, two token caps, three reasoning blocks, two
@@ -88,7 +88,12 @@ export function AgentModelsSection() {
         setEditor(null);
     };
 
-    const protocolLabel = (protocol: string | undefined) => (protocol === "anthropic" ? t("config.preferences.protocolAnthropic") : t("config.preferences.protocolOpenAI"));
+    // A stored value that is not one of the four is shown as the file spells it: it is what the model is
+    // set to, and the editor is where it gets replaced.
+    const protocolLabel = (protocol: string | undefined) => {
+        const named = MODEL_PROTOCOLS.find(({ value }) => value === protocol);
+        return named ? t(`config.preferences.${named.label}`) : (protocol ?? "");
+    };
 
     return (
         <div className="mb-4 border-t border-stone-200 pt-4 dark:border-stone-800">
@@ -109,10 +114,10 @@ export function AgentModelsSection() {
                     {models.map((model) => (
                         <div key={model.id} className="flex items-center gap-3 px-3 py-2">
                             <div className="min-w-0 flex-1">
-                                <div className="truncate text-sm">{model.name || model.modelName}</div>
+                                <div className="truncate text-sm">{model.name || model.modelId}</div>
                                 <div className="truncate text-xs text-stone-500">
                                     {protocolLabel(model.protocolType)} · {model.baseUrl}
-                                    {model.modelName ? ` · ${model.modelName}` : ""}
+                                    {model.modelId ? ` · ${model.modelId}` : ""}
                                 </div>
                             </div>
                             {/* A key is shown as one: six dots, whether it is six characters or sixty. */}

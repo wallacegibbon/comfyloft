@@ -15,8 +15,8 @@ type Event struct {
 	// delta, reasoning(delta), done
 	Text string `json:"text,omitempty"`
 
-	// usage: the agent's own telemetry for the task it is running — SM `task`'s `context_tokens`,
-	// `step_tps` and `ttft_ms`: how full the context is, and how fast the last step went, latency
+	// usage: the agent's own telemetry for the task it is running — SM `task`'s `context-tokens`,
+	// `step-tps` and `ttft-ms`: how full the context is, and how fast the last step went, latency
 	// included. Relayed as the agent restates it, never computed here, because the numbers are a
 	// measurement only the agent can take (`docs/speed-tracking.md` in AlayaCore is where they come from).
 	//
@@ -29,7 +29,7 @@ type Event struct {
 	TtftMs        int64   `json:"ttftMs,omitempty"`
 
 	// models: the agent's statement about itself — the list, the active model and the level — as it last
-	// restated them. On a connect that is the startup broadcast; a `model_list` mid-conversation restates it.
+	// restated them. On a connect that is the startup broadcast; a `model-list` mid-conversation restates it.
 	Models         []Model `json:"models,omitempty"`
 	Active         *Model  `json:"active,omitempty"`
 	Level          *int    `json:"level,omitempty"`
@@ -75,7 +75,7 @@ type Event struct {
 	Name   string `json:"name,omitempty"`
 	Input  string `json:"input,omitempty"`
 	Output string `json:"output,omitempty"`
-	// tool_result: the agent's own verdict on the call, UF's `is_error`. It is relayed as it comes, since
+	// tool_result: the agent's own verdict on the call, UF's `is-error`. It is relayed as it comes, since
 	// the step the canvas already drew needs one thing from the result — whether it worked.
 	IsError bool `json:"isError,omitempty"`
 
@@ -83,7 +83,7 @@ type Event struct {
 	// can run it. The canvas answers with `{"toolResult":…}` on the same socket — see Session.CallTool.
 	Arguments json.RawMessage `json:"arguments,omitempty"`
 
-	// notice: an SM `notify`, the agent saying what it is doing to itself — summarizing a conversation,
+	// notice: an SM `notice`, the agent saying what it is doing to itself — summarizing a conversation,
 	// retrying a step, deferring a prompt until MCP is ready. It is not part of the conversation (it is
 	// not in the session file) and it is not an error, so it travels as a kind of its own. Its words are
 	// `Text`.
@@ -102,7 +102,7 @@ type Event struct {
 // Model is what a canvas is told about one of the agent's models: enough to show it in a picker and to
 // name it in a URL, and nothing else.
 //
-// `SM model_list` carries the whole `model.conf` entry in cleartext, the `api_key` above all. That field
+// `SM model-list` carries the whole `model.conf` entry in cleartext, the `api-key` above all. That field
 // does not travel: `HasKey` says a key is stored without saying what it is (#75: the surface edits models,
 // the key never leaves the adapter). The rest is what a form edits, so it does travel (`#249`, `#256`).
 type Model struct {
@@ -110,7 +110,9 @@ type Model struct {
 	Name         string `json:"name"`
 	ProtocolType string `json:"protocolType,omitempty"`
 	BaseURL      string `json:"baseUrl,omitempty"`
-	ModelName    string `json:"modelName,omitempty"`
+	// ModelID is the identifier the endpoint resolves — `model-id` in the file, and the name v22 gave it
+	// where it used to be `modelName`, which said the label beside it rather than this.
+	ModelID      string `json:"modelId,omitempty"`
 	ContextLimit int    `json:"contextLimit,omitempty"`
 	HasKey       bool   `json:"hasKey,omitempty"`
 	MaxTokens    int    `json:"maxTokens,omitempty"`
@@ -133,8 +135,9 @@ type Model struct {
 	InputModalities []string `json:"inputModalities"`
 }
 
-// modelEntry is one entry of `SM model_list`, in the protocol's own field names — the snake_case of
-// `model.conf`, which is what the agent states, as opposed to the camelCase `Model` a canvas is given.
+// modelEntry is one entry of `SM model-list`, in the protocol's own field names — the hyphenated spelling
+// v22 gave every name it invents, which is what the agent states, as opposed to the camelCase `Model` a
+// canvas is given.
 //
 // The key is read only to answer `hasKey`. Nothing keeps it: no canvas and no server path writes a model list
 // back over the wire any more (the list is `model.conf`, read and written by `internal/agentconf`), so a key
@@ -142,18 +145,18 @@ type Model struct {
 type modelEntry struct {
 	ID              int             `json:"id"`
 	Name            string          `json:"name"`
-	ProtocolType    string          `json:"protocol_type"`
-	BaseURL         string          `json:"base_url"`
-	APIKey          string          `json:"api_key"`
-	ModelName       string          `json:"model_name"`
-	ContextLimit    int             `json:"context_limit"`
-	MaxTokens       int             `json:"max_tokens"`
-	Reasoning0      json.RawMessage `json:"reasoning_0"`
-	Reasoning1      json.RawMessage `json:"reasoning_1"`
-	Reasoning2      json.RawMessage `json:"reasoning_2"`
-	ReasoningField  string          `json:"reasoning_field"`
-	SerialToolCalls bool            `json:"serial_tool_calls"`
-	InputModalities []string        `json:"input_modalities"`
+	ProtocolType    string          `json:"protocol-type"`
+	BaseURL         string          `json:"base-url"`
+	APIKey          string          `json:"api-key"`
+	ModelID         string          `json:"model-id"`
+	ContextLimit    int             `json:"context-limit"`
+	MaxTokens       int             `json:"max-tokens"`
+	Reasoning0      json.RawMessage `json:"reasoning-0"`
+	Reasoning1      json.RawMessage `json:"reasoning-1"`
+	Reasoning2      json.RawMessage `json:"reasoning-2"`
+	ReasoningField  string          `json:"reasoning-field"`
+	SerialToolCalls bool            `json:"serial-tool-calls"`
+	InputModalities []string        `json:"input-modalities"`
 }
 
 // model is this entry as a canvas is shown it: every field of the entry except the key, and `hasKey` in its
@@ -164,7 +167,7 @@ func (e modelEntry) model() Model {
 		Name:            e.Name,
 		ProtocolType:    e.ProtocolType,
 		BaseURL:         e.BaseURL,
-		ModelName:       e.ModelName,
+		ModelID:         e.ModelID,
 		ContextLimit:    e.ContextLimit,
 		HasKey:          e.APIKey != "",
 		MaxTokens:       e.MaxTokens,
@@ -202,7 +205,7 @@ type startup struct {
 
 func (s *startup) collect(kind string, data json.RawMessage) {
 	switch kind {
-	case "model_list":
+	case "model-list":
 		var payload struct {
 			Models []modelEntry `json:"models"`
 		}
@@ -216,14 +219,14 @@ func (s *startup) collect(kind string, data json.RawMessage) {
 		s.models = models
 	case "model":
 		var payload struct {
-			ActiveID     int    `json:"active_id"`
-			ActiveName   string `json:"active_name"`
-			ContextLimit int    `json:"context_limit"`
+			ActiveID     int    `json:"active-id"`
+			ActiveName   string `json:"active-name"`
+			ContextLimit int    `json:"context-limit"`
 		}
 		if json.Unmarshal(data, &payload) == nil {
 			s.active = &Model{ID: payload.ActiveID, Name: payload.ActiveName, ContextLimit: payload.ContextLimit}
 		}
-	case "reasoning_level":
+	case "reasoning-level":
 		var payload struct {
 			Level int `json:"level"`
 		}
@@ -233,8 +236,8 @@ func (s *startup) collect(kind string, data json.RawMessage) {
 		}
 	case "version":
 		var payload struct {
-			MessageVersion int    `json:"message_version"`
-			CoreVersion    string `json:"core_version"`
+			MessageVersion int    `json:"message-version"`
+			CoreVersion    string `json:"core-version"`
 		}
 		if json.Unmarshal(data, &payload) == nil {
 			s.messageVersion = payload.MessageVersion
@@ -252,7 +255,7 @@ func (s *startup) collect(kind string, data json.RawMessage) {
 // event is this state as a canvas draws it.
 //
 // The active model's limit comes out of the list when the list holds its entry: the limit is the entry's, and the
-// entry is what an editor rewrites — `:model_load` restates the list, while the `model` frame that named the
+// entry is what an editor rewrites — `:model-load` restates the list, while the `model` frame that named the
 // active model is not sent again. A session whose list does not name its model keeps the stated limit, which is
 // the only account of it there is (#347).
 func (s *startup) event() Event {
@@ -269,7 +272,7 @@ func (s *startup) event() Event {
 // has no entry for it.
 //
 // A copy, not a write: `active` stays what the agent said about which model this is, so a list that never
-// changes still reads back the same. `SM model_list` always states `context_limit` (it is the field an editor
+// changes still reads back the same. `SM model-list` always states `context-limit` (it is the field an editor
 // edits), which is why the entry's value is taken as it stands rather than only when it is non-zero.
 func (s *startup) activeModel() *Model {
 	if s.active == nil {
@@ -288,12 +291,12 @@ func (s *startup) activeModel() *Model {
  * Where the active model's requests are sent, as one line for the log.
  *
  * The address is looked up in the list rather than read off `active`, because a `model` frame carries the id, the
- * name and the context limit and nothing else — the `base_url` and the model name only ever arrive in
- * `model_list`. So this answers the question a reader actually has when something is slow, wrong or refused:
+ * name and the context limit and nothing else — the `base-url` and the model id only ever arrive in
+ * `model-list`. So this answers the question a reader actually has when something is slow, wrong or refused:
  * *which server, and as which model?* (`active` says which model, which is not the same answer.)
  *
- * Empty before the agent has said which model is active. The key is never part of it: `SM model_list` carries
- * every `api_key` in cleartext, and a log file is not the place for one.
+ * Empty before the agent has said which model is active. The key is never part of it: `SM model-list` carries
+ * every `api-key` in cleartext, and a log file is not the place for one.
  */
 func (s *startup) destination() string {
 	if s.active == nil {
@@ -305,8 +308,8 @@ func (s *startup) destination() string {
 	}
 	info := s.models[index]
 	parts := []string{info.BaseURL}
-	if info.ModelName != "" {
-		parts = append(parts, "model "+info.ModelName)
+	if info.ModelID != "" {
+		parts = append(parts, "model "+info.ModelID)
 	}
 	if info.ProtocolType != "" {
 		parts = append(parts, info.ProtocolType)
@@ -315,7 +318,7 @@ func (s *startup) destination() string {
 }
 
 // modelIndex is the position of the entry with this id, or -1. Ids are positions (`model.conf` order,
-// restated by every `SM model_list`), which is what makes them the handle a canvas may send back.
+// restated by every `SM model-list`), which is what makes them the handle a canvas may send back.
 func (s *startup) modelIndex(id int) int {
 	for index, model := range s.models {
 		if model.ID == id {
@@ -363,7 +366,7 @@ func sessionState(data json.RawMessage) string {
 // taskInProgress is the SM task payload; a task that ends is what ends a prompt.
 func taskInProgress(data json.RawMessage) (done bool, known bool) {
 	var payload struct {
-		InProgress *bool `json:"in_progress"`
+		InProgress *bool `json:"in-progress"`
 	}
 	if json.Unmarshal(data, &payload) != nil || payload.InProgress == nil {
 		return false, false
@@ -372,8 +375,8 @@ func taskInProgress(data json.RawMessage) (done bool, known bool) {
 }
 
 // usage is what the agent reports about the work it is doing: how full the model's context is, and how
-// the last step went. Both are the agent's measurements — `context_tokens` is what it counted, `step_tps`
-// is output tokens over the whole round trip and `ttft_ms` is the wait for the first one — so this side
+// the last step went. Both are the agent's measurements — `context-tokens` is what it counted, `step-tps`
+// is output tokens over the whole round trip and `ttft-ms` is the wait for the first one — so this side
 // only carries them (`docs/speed-tracking.md` in AlayaCore, decisions #224).
 type usage struct {
 	contextTokens int64
@@ -385,13 +388,13 @@ type usage struct {
 // before anything has been counted, and there is nothing to draw: the canvas shows the context and the
 // speed the agent last stated rather than a zero it did not mean.
 //
-// `step_tps` is absent until a step produces output tokens and 0 for a step that produces none, which is
+// `step-tps` is absent until a step produces output tokens and 0 for a step that produces none, which is
 // the same thing to a reader — no speed to show — so both collapse to 0 here.
 func taskUsage(data json.RawMessage) (usage, bool) {
 	var payload struct {
-		ContextTokens int64   `json:"context_tokens"`
-		StepTPS       float64 `json:"step_tps"`
-		TTFTMs        int64   `json:"ttft_ms"`
+		ContextTokens int64   `json:"context-tokens"`
+		StepTPS       float64 `json:"step-tps"`
+		TTFTMs        int64   `json:"ttft-ms"`
 	}
 	if json.Unmarshal(data, &payload) != nil || payload.ContextTokens <= 0 {
 		return usage{}, false
@@ -404,27 +407,28 @@ func (u usage) event() Event {
 	return Event{Type: "usage", ContextTokens: u.contextTokens, StepTps: u.stepTps, TtftMs: u.ttftMs}
 }
 
-// commandOutput is the CO body.
+// commandOutput is the CO body. A command that failed carries a `CmdError` in `result` — `code` and `text`,
+// the human-readable line every other sentence on the wire uses (v21 renamed it from `message`).
 func commandOutput(value string) (commandID string, ok bool, message string) {
 	var payload struct {
-		CommandID string `json:"command_id"`
-		IsError   bool   `json:"is_error"`
+		CommandID string `json:"command-id"`
+		IsError   bool   `json:"is-error"`
 		Result    struct {
-			Message string `json:"message"`
+			Text string `json:"text"`
 		} `json:"result"`
 	}
 	if json.Unmarshal([]byte(value), &payload) != nil {
 		return "", false, ""
 	}
-	return payload.CommandID, !payload.IsError, payload.Result.Message
+	return payload.CommandID, !payload.IsError, payload.Result.Text
 }
 
 // toolCall is the AF body: one call arrives in two frames, the name first and the arguments in the
-// second, sharing a call_id. Both are relayed as they come rather than joined, because the canvas can
+// second, sharing a call-id. Both are relayed as they come rather than joined, because the canvas can
 // show a step before it knows what the step is doing.
 func toolCall(value string) (Event, bool) {
 	var payload struct {
-		CallID string          `json:"call_id"`
+		CallID string          `json:"call-id"`
 		Name   string          `json:"name"`
 		Input  json.RawMessage `json:"input"`
 	}
@@ -435,17 +439,17 @@ func toolCall(value string) (Event, bool) {
 }
 
 // toolResult is the UF body. The output is a list of content items; the text of the first is what
-// there is to show, and a result that carries no text is still a result. `is_error` is the tool's own
+// there is to show, and a result that carries no text is still a result. `is-error` is the tool's own
 // verdict and travels with it: the canvas has already drawn the call, and success or failure is the one
 // thing the result adds to that step.
 func toolResult(value string) (Event, bool) {
 	var payload struct {
-		CallID string `json:"call_id"`
+		CallID string `json:"call-id"`
 		Output []struct {
 			Type string `json:"type"`
 			Text string `json:"text"`
 		} `json:"output"`
-		IsError bool `json:"is_error"`
+		IsError bool `json:"is-error"`
 	}
 	if json.Unmarshal([]byte(value), &payload) != nil || payload.CallID == "" {
 		return Event{}, false
@@ -457,7 +461,7 @@ func toolResult(value string) (Event, bool) {
 	return Event{Type: "tool_result", CallID: payload.CallID, Output: text, IsError: payload.IsError}, true
 }
 
-// systemNotice is the SM `notify` body: one sentence, and nothing else to it.
+// systemNotice is the SM `notice` body: one sentence, and nothing else to it.
 //
 // These are the agent's own remarks about its work — "Summarizing conversation…", "retrying in 5s
 // (retry 1/3)", "prompt deferred until MCP initialization completes". A blank one says nothing.
