@@ -1,9 +1,13 @@
 import * as THREE from "three";
+import { orbitOffset } from "./camera-orbit-geometry";
 import type { CameraState, CameraWidgetOptions } from "./camera-orbit-types";
 
 /**
  * 3D camera-orbit preview adapted from the local ComfyUI-qwenmultiangle CameraWidget.
  * The subject card stays fixed; the camera rig, azimuth ring, elevation arc and distance handle move.
+ *
+ * One thing it does not copy: the horizontal sign of the ring, which lives in `orbitOffset` because the picture
+ * the workflow returns comes from the other side of the axis this widget used to draw.
  */
 
 export class CameraWidget {
@@ -328,22 +332,21 @@ export class CameraWidget {
     }
 
     private updateVisuals(): void {
-        const azRad = (this.liveAzimuth * Math.PI) / 180;
         const elRad = (this.liveElevation * Math.PI) / 180;
         const visualDist = 2.6 - (this.liveDistance / 10) * 2.0;
 
-        const camX = visualDist * Math.sin(azRad) * Math.cos(elRad);
+        const cam = orbitOffset(this.liveAzimuth, visualDist * Math.cos(elRad));
+        const camX = cam.x;
         const camY = this.CENTER.y + visualDist * Math.sin(elRad);
-        const camZ = visualDist * Math.cos(azRad) * Math.cos(elRad);
+        const camZ = cam.z;
 
         this.cameraIndicator.position.set(camX, camY, camZ);
         this.cameraIndicator.lookAt(this.CENTER);
         this.cameraIndicator.rotateX(Math.PI / 2);
         this.camGlow.position.copy(this.cameraIndicator.position);
 
-        const azX = this.AZIMUTH_RADIUS * Math.sin(azRad);
-        const azZ = this.AZIMUTH_RADIUS * Math.cos(azRad);
-        this.azimuthHandle.position.set(azX, 0.16, azZ);
+        const az = orbitOffset(this.liveAzimuth, this.AZIMUTH_RADIUS);
+        this.azimuthHandle.position.set(az.x, 0.16, az.z);
         this.azGlow.position.copy(this.azimuthHandle.position);
 
         const elY = this.CENTER.y + this.ELEVATION_RADIUS * Math.sin(elRad);

@@ -131,6 +131,7 @@ LoRA. A third possibility is upstream — the node pack's preview and its phrase
 position with different vocabularies, and only the phrases reach the model — but that is another repository, and the
 evidence above does not show its table to be wrong.
 
-**What is not the cause** Not the card's wording (#377 fixed the one place it named the wrong level), not a flipped
-sign, and not the preview: the orbit widget is a faithful copy of the node pack's, down to the drag's sign
-(`orbitStartAzimuth - deltaX * 0.5`), and it draws the position, not the picture.
+**What is not the cause** Not the card's wording (#377 fixed the one place it named the wrong level), and not the
+preview's side either — that was mirrored and is now the side the picture comes from (#378), which is what makes
+this entry about the *magnitude* and not about a reflection. The drag's sign is still the node pack's
+(`orbitStartAzimuth - deltaX * 0.5`), so dragging right lowers the number while the handle travels right.

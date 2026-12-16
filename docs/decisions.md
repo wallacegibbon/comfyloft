@@ -13466,3 +13466,19 @@ were read off the canvas's files, not regenerated.
 
 **Where** `frontend/src/lib/canvas/canvas-generation-helpers.ts` (`anglePitchLabel`, and the one line of
 `buildAngleLabel` that asked it), `frontend/tests/angle-label.test.ts`.
+
+## 378. The orbit preview points where the picture comes from
+
+**Decision** The horizontal sign of the orbit ring is negated. `orbitOffset` (`frontend/src/components/canvas/camera-orbit-geometry.ts`) puts a positive azimuth on the −X side of the card, and both the camera indicator and the azimuth handle read it, so the preview shows the side a run returns *from*. `frontend/tests/camera-orbit-geometry.test.ts` holds the side, including that the front and the back are untouched.
+
+**Why it had to change** The preview pointed at the mirror of what the workflow returns, so aiming in it aimed at a place no run would go to. Measured on `canvases/6b98fc0cfde7`, from the two runs a degree apart in mirror: **45°** drew its handle at +X and returned a view of the subject's right flank, and **316°** was the mirror of both. Same pitch, opposite angles, and each picture came from the side opposite its own handle.
+
+**Why the sign belongs to this tree and not upstream** The widget is a copy of `ComfyUI-qwenmultiangle`'s `CameraWidget.ts`, and its Python twin (`_build_camera_info`) spells the same ring. The pack names the side twice and differently: its phrase table (`front-right quarter view`) and the LoRA behind it name it from the *subject*, while the ring — and the `camera_info` it computes from it, which nothing in `image-qwen21-angle` reads — names it from the *viewer*. Those two differ by a reflection, so copying the ring copied the mismatch. This tree keeps one sign and says where it part from upstream, in the function's own comment.
+
+**What it does not fix** The magnitude. 279° still returns a front three-quarter view rather than a view from behind — the words are a bias, not a projection (known issue 6). And the drag still *lowers* the azimuth when you drag right (inherited from the pack), so the handle now travels the way you drag while the number counts down; the same inversion exists vertically, dragging up lowering the camera, and neither is what was reported.
+
+**Rejected** Mirroring the number that is sent instead: the card would then name one side and the `<sks>` line the other in the same prompt, which #377 had just removed, and mirroring the card too would show 左 for the 45 that was set. Flipping the elevation drag as well: a second unreported behaviour, and the elevation slider already reads correctly.
+
+**Tested** `frontend/tests/camera-orbit-geometry.test.ts` (3): the side at 45 and 316, the front and the back unchanged, and the radius held at every 15 degrees of the circle. `npx vitest run` (733), `npm run check`, `npm run build`. Not exercised in a browser — the widget needs WebGL, which is why the placement is a function of its own rather than a line inside it.
+
+**Where** `frontend/src/components/canvas/camera-orbit-geometry.ts`, `frontend/src/components/canvas/camera-orbit-widget.ts` (the two placements and its header), `frontend/tests/camera-orbit-geometry.test.ts`.
