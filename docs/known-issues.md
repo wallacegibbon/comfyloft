@@ -101,3 +101,36 @@ agent then loses their work without anyone being asked — which is the trade th
 refuse; or cancel the in-flight request and re-send, which asks the same question and adds a request that may
 already have been applied. Doing neither is a choice, not an oversight: the window is one request to a server on
 this machine wide, and every wider case is already written.
+
+---
+
+## 6. The angle knob promises a camera position the workflow does not deliver
+
+**Symptom** A multi-angle card records the angle that was asked for — `back-left view (rotated 81 degrees left)` —
+and the picture that comes back is not that view. Measured on one canvas (`canvases/6b98fc0cfde7`, one source image,
+six runs): 279° asked for a view from behind-left and came back a front three-quarter view of the same cat; −26°
+asked for a low-angle shot and came back at or above eye level; only 54° landed, as the top-down view it asked for.
+The sides of the horizontal axis are the part people check first, and #377 is why they are not the complaint: the
+card and the graph never named opposite sides.
+
+**Cause** The request carries the angle twice and neither copy is a camera instruction. The workflow's camera node
+turns the numbers into eight direction phrases and three shot sizes (`<sks> left side view eye-level shot medium
+shot`), and the card's sentence goes into the same prompt beside it; both are natural language the model weighs
+rather than a projection it applies. What the node also computes — a camera position, `_build_camera_info`, the same
+formula the canvas's orbit preview draws — is sent to the graph as `camera_info` and **nothing reads it**: no node in
+`image-qwen21-angle` takes it. So the geometry the preview shows never reaches the model, and the words that do are
+a bias. Nothing in this tree inverts a number on the way out (`horizontal` binds `params.horizontalAngle` with
+`transform: "int"`), so this is not a sign to flip.
+
+**Fix to decide** Either make the knob honest about what it is — label the three controls as a suggested viewpoint
+rather than a position, and say so in the dialog's note — or change what the prompt carries so the trained phrase
+line is the only angle instruction (the card's sentence beside it is what #377 rejected removing, because it also
+carries "do not merely apply perspective distortion"; the two would have to be split, which the record then has to
+keep straight). Both need runs to judge: the same source at a few angles, before and after, on the machine with the
+LoRA. A third possibility is upstream — the node pack's preview and its phrase table describe the same camera
+position with different vocabularies, and only the phrases reach the model — but that is another repository, and the
+evidence above does not show its table to be wrong.
+
+**What is not the cause** Not the card's wording (#377 fixed the one place it named the wrong level), not a flipped
+sign, and not the preview: the orbit widget is a faithful copy of the node pack's, down to the drag's sign
+(`orbitStartAzimuth - deltaX * 0.5`), and it draws the position, not the picture.

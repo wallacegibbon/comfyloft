@@ -13423,3 +13423,46 @@ through the real binary's startup frames.
 select and its labels), `frontend/src/lib/canvas/tool-argument.ts` (the built-in tools' names and arguments),
 `frontend/src/i18n/locales` (four protocol labels, and the modality note), `frontend/scripts/check-i18n.cjs`,
 `docs/server.md`, `docs/known-issues.md` (the tool-confirmation entry's names).
+
+## 377. The angle card names the elevation level the run asks for
+
+**Decision** A multi-angle card's elevation word follows the camera node's own thresholds: below −15 is a
+low-angle view, −15 to 15 is eye-level, 15 and up is top-down (`frontend/src/lib/canvas/canvas-generation-helpers.ts`,
+`anglePitchLabel`). The number that was set stays beside the word. `frontend/tests/angle-label.test.ts` pins the
+three levels at the node's boundaries, and pins the horizontal axis's weaker claim — that the card never names the
+opposite side, checked at every degree of the circle.
+
+**Why it had to change** A multi-angle run carries two descriptions of the same three knobs into one request: the
+card's own words go in as the workflow's prompt (`string_a`, the binding with no `from` that `bindings.go` fills
+from the request), and the `<sks>` line the camera node emits goes in beside it (`string_b`), concatenated by node
+22. The card used to call **any** positive elevation a top-down view, so a card said "9-degree top-down view" next
+to the `eye-level shot` the same request asked for. Found on a canvas rather than by reading: `canvases/6b98fc0cfde7`
+holds six angle runs off one source image, and three of them said 俯视 beside `eye-level shot` or `elevated shot`.
+The dialog opens at 9, so every card made without touching that knob said it.
+
+**What is left, and why it is not the same defect** The two tables are cut differently — the card at 15/45/75/135,
+the node at 22.5/67.5/112.5/157.5 — so for an angle between the edges they name different buckets for the same
+camera position: 63° is `right side view` here and `front-right quarter view` there, 81° is `back-right view` and
+`right side view`, 279° is `back-left view` and `left side view`. The **side** agreed on all six runs, and the test
+now checks that it agrees at every degree; what differs is granularity, and the card's fourth shot word (中远景)
+has no counterpart in the node's three. Adopting the node's eight buckets would cost a key per locale (it has a
+plain back view, this tree splits it) and buys wording, not correctness — so it is left open.
+
+**Rejected** Mirroring the angle on the way out: the canvas shows the runs do not reproduce the requested camera at
+all — 279°, nearly behind, came back a front three-quarter view, and −26° came back at or above eye level — so
+there is no sign to flip, and a mirror would make the card describe a request that was never sent. Changing the
+node pack's bucket table: the same evidence, plus the sides never disagreed between the two tables. Deleting the
+angle clause from the prompt to end the duplication: that sentence also carries "do not merely apply perspective
+distortion", which the `<sks>` line does not, and the stored prompt is the submitted prompt — the node info modal
+reads it, the prompt field reads it back and the tool panel re-sends it, so a record that differs from what was
+submitted is what #372 forbids. Sending only the `<sks>` line: that is a shape question about what the model
+weights, and it needs runs to answer (known issue 6).
+
+**Tested** `frontend/tests/angle-label.test.ts` (8): the three levels at −16/−15/0/9/14/15/26/44/54, the never-opposite-side
+rule swept over all 360 degrees, the three buckets that differ recorded by name, and the shot size at the
+distances a canvas used. Before the thresholds moved, the 9° case asserted the old wrong sentence and failed.
+`npx vitest run` (730), `npm run check`, `npm run build`. Not exercised in a browser, and the outputs themselves
+were read off the canvas's files, not regenerated.
+
+**Where** `frontend/src/lib/canvas/canvas-generation-helpers.ts` (`anglePitchLabel`, and the one line of
+`buildAngleLabel` that asked it), `frontend/tests/angle-label.test.ts`.

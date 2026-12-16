@@ -223,6 +223,23 @@ function angleViewLabel(signed: number) {
     return i18n.t(right ? "canvas.generation.viewBackRight" : "canvas.generation.viewBackLeft");
 }
 
+/**
+ * The elevation as one of the three words a card can say, with the angle that was set beside it.
+ *
+ * The thresholds are the node's (`QwenMultiangleCameraNode` in ComfyUI-qwenmultiangle: below −15 is a low-angle
+ * shot, −15 to 15 is eye-level, and above that the camera is looking down). This used to call **any** positive
+ * angle a top-down view, so a card said "9-degree top-down view" next to the `eye-level shot` the same run asked
+ * the graph for — one run, two words for the same knob, and the loudest of the places where the card and the node
+ * did not agree (the sides never disagreed; only the bucket edges do).
+ *
+ * The number stays beside the word: it is what was set, and the level is what the run asks for.
+ */
+function anglePitchLabel(angle: number) {
+    if (angle >= 15) return i18n.t("canvas.generation.topDown", { angle });
+    if (angle < -15) return i18n.t("canvas.generation.lowAngle", { angle: Math.abs(angle) });
+    return i18n.t("canvas.generation.level");
+}
+
 function angleShotLabel(distance: number) {
     if (distance <= 2.5) return i18n.t("canvas.generation.shotClose");
     if (distance <= 5) return i18n.t("canvas.generation.shotMedium");
@@ -234,7 +251,7 @@ export function buildAngleLabel(params: CanvasImageAngleParams) {
     const raw = ((params.horizontalAngle % 360) + 360) % 360;
     const signed = raw > 180 ? raw - 360 : raw;
     const horizontal = signed === 0 ? i18n.t("canvas.generation.front") : signed > 0 ? i18n.t("canvas.generation.rotateRight", { angle: Math.round(signed) }) : i18n.t("canvas.generation.rotateLeft", { angle: Math.abs(Math.round(signed)) });
-    const pitch = params.pitchAngle === 0 ? i18n.t("canvas.generation.level") : params.pitchAngle > 0 ? i18n.t("canvas.generation.topDown", { angle: params.pitchAngle }) : i18n.t("canvas.generation.lowAngle", { angle: Math.abs(params.pitchAngle) });
+    const pitch = anglePitchLabel(params.pitchAngle);
     return i18n.t("canvas.generation.angleLabel", {
         view: angleViewLabel(signed),
         horizontal,
