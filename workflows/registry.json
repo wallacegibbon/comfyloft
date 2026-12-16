@@ -1287,7 +1287,7 @@
           "node": "20",
           "input": "horizontal_angle",
           "from": "params.horizontalAngle",
-          "transform": "int",
+          "transform": "mirror360",
           "default": 0
         },
         "vertical": {

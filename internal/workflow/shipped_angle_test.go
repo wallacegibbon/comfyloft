@@ -43,3 +43,41 @@ func TestShippedAngleWorkflowAcceptsItsKnobs(t *testing.T) {
 		t.Fatalf("a word was accepted for a number")
 	}
 }
+
+// The bearing the canvas sets is mirrored on the way into the graph, and the binding is where that happens.
+//
+// The number a person picks names the side of the picture they want; the camera node counts its angles from the
+// subject, and those two differ by a reflection. Mirroring here — beside the value, next to `invert10`, which
+// already turns a distance into a zoom — keeps the request, the card and the graph's own words talking about one
+// knob while the graph receives the bearing it counts in (#379). A mirror in the page would leave the recorded
+// params describing a number the graph never saw.
+func TestShippedAngleWorkflowMirrorsTheBearing(t *testing.T) {
+	registry := NewRegistry(RegistryOptions{Dir: shippedWorkflowsDir})
+	if err := registry.Load(); err != nil {
+		t.Skipf("shipped workflows not available: %v", err)
+	}
+	var entry *Entry
+	for _, candidate := range registry.Entries() {
+		if candidate.ID == angleWorkflowID {
+			entry = candidate
+		}
+	}
+	if entry == nil {
+		t.Fatalf("%s is not registered", angleWorkflowID)
+	}
+
+	binding := entry.Bindings()["horizontal"]
+	if binding == nil {
+		t.Fatal("the horizontal binding is gone")
+	}
+	if got := binding.String(keyTransform); got != "mirror360" {
+		t.Errorf("horizontal transform = %q, want mirror360 — the graph counts bearings from the subject", got)
+	}
+	if got := applyTransform(45.0, binding); got != 315 {
+		t.Errorf("45 degrees reaches the node as %v, want 315", got)
+	}
+	// The front is the front either way, and a whole circle of them is one bearing.
+	if got := applyTransform(0.0, binding); got != 0 {
+		t.Errorf("0 degrees reaches the node as %v, want 0", got)
+	}
+}

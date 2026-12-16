@@ -13469,7 +13469,7 @@ were read off the canvas's files, not regenerated.
 
 ## 378. The orbit preview points where the picture comes from
 
-**Decision** The horizontal sign of the orbit ring is negated. `orbitOffset` (`frontend/src/components/canvas/camera-orbit-geometry.ts`) puts a positive azimuth on the −X side of the card, and both the camera indicator and the azimuth handle read it, so the preview shows the side a run returns *from*. `frontend/tests/camera-orbit-geometry.test.ts` holds the side, including that the front and the back are untouched.
+**Decision** _(Amended by #379, the same day and for the same reason: the reflection moved out of the ring and into the graph's binding, because a ring that points correctly but counts backwards is a dial nobody can read. What follows is the ring as it stood here.)_ The horizontal sign of the orbit ring is negated. `orbitOffset` (`frontend/src/components/canvas/camera-orbit-geometry.ts`) puts a positive azimuth on the −X side of the card, and both the camera indicator and the azimuth handle read it, so the preview shows the side a run returns *from*. `frontend/tests/camera-orbit-geometry.test.ts` holds the side, including that the front and the back are untouched.
 
 **Why it had to change** The preview pointed at the mirror of what the workflow returns, so aiming in it aimed at a place no run would go to. Measured on `canvases/6b98fc0cfde7`, from the two runs a degree apart in mirror: **45°** drew its handle at +X and returned a view of the subject's right flank, and **316°** was the mirror of both. Same pitch, opposite angles, and each picture came from the side opposite its own handle.
 
@@ -13482,3 +13482,50 @@ were read off the canvas's files, not regenerated.
 **Tested** `frontend/tests/camera-orbit-geometry.test.ts` (3): the side at 45 and 316, the front and the back unchanged, and the radius held at every 15 degrees of the circle. `npx vitest run` (733), `npm run check`, `npm run build`. Not exercised in a browser — the widget needs WebGL, which is why the placement is a function of its own rather than a line inside it.
 
 **Where** `frontend/src/components/canvas/camera-orbit-geometry.ts`, `frontend/src/components/canvas/camera-orbit-widget.ts` (the two placements and its header), `frontend/tests/camera-orbit-geometry.test.ts`.
+
+## 379. The bearing a person sets is the side of the picture
+
+**Decision** The reflection moved out of the preview and into the graph. `horizontal` on `image-qwen21-angle`
+carries `transform: "mirror360"` (`internal/workflow/bindings.go`, beside `invert10`, which already turns a
+distance into a zoom), so the number a person sets — 45 — reaches the camera node as 315. The ring reads the way it
+is dragged: a positive azimuth puts the handle on the right of the picture and dragging right walks it there counting
+up, on both axes (`frontend/src/components/canvas/camera-orbit-widget.ts`). #378's flipped ring is undone.
+
+**Why it had to move** #378 made the picture come from the side the handle pointed at by flipping the handle. That
+fixed the picture and left the dial reading backwards: a slider pushed right took the view to the left, and dragging
+right lowered the number while the handle rose. Same reflection, moved rather than removed — and a dial nobody can
+read is worse than a picture nobody can aim at, because the dial is what they touch.
+
+The node counts bearings from the *subject* (`front-right quarter view` is the subject's right, which is the left of
+the picture a viewer sees), and the ring draws the *viewer's* side. One of the two has to carry the reflection. In
+the binding it sits beside the value it transforms, so the request, the card and the graph's own words all talk
+about one knob (45, 右前侧) while the graph receives the bearing it counts in (315) — and the effect lands where the
+dial points, because the words the node writes for 315 describe the same place the dial's 45 names.
+
+**Why the binding and not the page** A mirror in the page would leave the canvas recording a number the graph never
+saw: the node's params, the card and the record would describe 45 while the run asked for 315, and nothing in the
+tree would say why. The binding is where a knob becomes a graph input, it is where `invert10` already does the same
+kind of arithmetic, and `TestShippedAngleWorkflowMirrorsTheBearing` pins it to the shipped workflow.
+
+**What changes for a canvas already written** The same number now returns the mirror of the picture it used to.
+Cards made before this keep their own pictures — they are files — and re-rendering one at its recorded number gives
+the other side. Nothing migrates, because nothing stored is wrong: the stored number always meant the side of the
+picture.
+
+**Rejected** Keeping #378's flipped ring: the dial reads backwards, which is what was reported. Mirroring the
+displayed number only, so the ring stayed natural and the stored bearing changed: the canvas would then hold a
+number its own card does not describe. Mirroring in the page: the record and the engine would disagree about what
+was submitted. Leaving the drag as the node pack spells it (`orbitStartAzimuth - deltaX`): the handle would travel
+against the hand on one axis while the other was fixed.
+
+**Tested** `mirror360` at 45 → 315, 316 → 44, 0 → 0, 360 → 0 (`internal/workflow/bindings_test.go`); the shipped
+binding carries the transform and 45 reaches the node as 315 (`internal/workflow/shipped_angle_test.go`); the ring
+puts a positive azimuth on the right of the picture and leaves the front and the back alone
+(`frontend/tests/camera-orbit-geometry.test.ts`). `make check`, `npx vitest run` (733), `npm run check`,
+`npm run build`. Not exercised in a browser: the widget needs WebGL, and the picture was not regenerated — the
+bearing it now receives is the mirror of the one #378 measured.
+
+**Where** `internal/workflow/bindings.go`, `internal/workflow/bindings_test.go`, `internal/workflow/shipped_angle_test.go`,
+`workflows/registry.json`, `frontend/src/components/canvas/camera-orbit-geometry.ts`,
+`frontend/src/components/canvas/camera-orbit-widget.ts` (the ring and both drags),
+`frontend/tests/camera-orbit-geometry.test.ts`.

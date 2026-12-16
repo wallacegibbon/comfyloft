@@ -6,8 +6,8 @@ import type { CameraState, CameraWidgetOptions } from "./camera-orbit-types";
  * 3D camera-orbit preview adapted from the local ComfyUI-qwenmultiangle CameraWidget.
  * The subject card stays fixed; the camera rig, azimuth ring, elevation arc and distance handle move.
  *
- * One thing it does not copy: the horizontal sign of the ring, which lives in `orbitOffset` because the picture
- * the workflow returns comes from the other side of the axis this widget used to draw.
+ * Two things it does not copy: the ring's horizontal sign (`orbitOffset`, so the number means the side of the
+ * picture) and the drag, which moves the handle the way it is dragged instead of against it.
  */
 
 export class CameraWidget {
@@ -462,13 +462,16 @@ export class CameraWidget {
 
             const sensitivity = 0.5;
 
-            let newAzimuth = this.orbitStartAzimuth - deltaX * sensitivity;
+            // Dragging right walks the camera to the right of the picture, and counts up. The copy this came
+            // from subtracts, so the handle travelled against the hand while the number counted down (#379).
+            let newAzimuth = this.orbitStartAzimuth + deltaX * sensitivity;
             while (newAzimuth < 0) newAzimuth += 360;
             while (newAzimuth >= 360) newAzimuth -= 360;
             this.liveAzimuth = newAzimuth;
             this.state.azimuth = Math.round(this.liveAzimuth);
 
-            let newElevation = this.orbitStartElevation + deltaY * sensitivity;
+            // Dragging up raises the camera, which is where the elevation handle already is.
+            let newElevation = this.orbitStartElevation - deltaY * sensitivity;
             newElevation = Math.max(-30, Math.min(60, newElevation));
             this.liveElevation = newElevation;
             this.state.elevation = Math.round(this.liveElevation);

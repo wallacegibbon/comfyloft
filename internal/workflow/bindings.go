@@ -595,6 +595,12 @@ func applyTransform(value any, binding *Binding) any {
 		return int(math.Trunc(toFloat(value)))
 	case "invert10":
 		return 10 - toFloat(value)
+	case "mirror360":
+		// A bearing counted from the other side. The number a person sets names the side of the
+		// picture they want; the camera node counts its angles from the subject, and those two differ
+		// by a reflection (docs/decisions.md #379). Whole degrees, because a bearing is read as whole
+		// degrees and that is what the node takes. 0 stays 0: the front is the front either way.
+		return int(math.Mod(360-jsRound(toFloat(value)), 360))
 	case "multiply":
 		// A derived value written into another node (RIFE's output frame rate is the source
 		// rate times the multiplier). `fps` is the same idea: a scalar config on the binding.

@@ -344,6 +344,10 @@ func TestApplyTransformNumericCoercions(t *testing.T) {
 		{"int", 3.9, 3},
 		{"round", 3.5, 4},
 		{"invert10", 3.0, 7.0},
+		{"mirror360", 45.0, 315},
+		{"mirror360", 316.0, 44},
+		{"mirror360", 0.0, 0},
+		{"mirror360", 360.0, 0},
 	}
 	for _, testCase := range cases {
 		binding := NewBinding(map[string]any{"transform": testCase.transform})
