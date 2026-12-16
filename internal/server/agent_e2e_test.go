@@ -33,7 +33,7 @@ while [ $# -gt 0 ]; do
     *) shift ;;
   esac
 done
-printf 'SM{"type":"version","data":{"message-version":20,"core-version":"fake-1"}}\n'
+printf 'SM{"type":"version","data":{"message-version":22,"core-version":"fake-1"}}\n'
 printf 'SM{"type":"model-list","data":{"models":[{"id":1,"name":"Fake / one","protocol-type":"openai-chat-completions","base-url":"http://127.0.0.1:1/v1","api-key":"secret-key","model-id":"m","context-limit":1000},{"id":2,"name":"Fake / two","protocol-type":"openai-chat-completions","base-url":"http://127.0.0.1:1/v1","api-key":"secret-key-2","model-id":"m2","context-limit":2000}]}}\n'
 printf 'SM{"type":"model","data":{"active-id":1,"active-name":"Fake / one","context-limit":1000}}\n'
 printf 'SM{"type":"reasoning-level","data":{"level":1}}\n'
