@@ -18,8 +18,9 @@ import { INPUT_MEDIA, MODEL_PROTOCOLS, modelDraftComplete, reasoningError, withM
  * behind it stays a list.
  *
  * Add and edit are the same form. What differs is the key: a model that exists has one the page has never
- * been shown, so empty means "the one that is stored" and the note says so. A new model with an empty key
- * gets no key, which a local endpoint is happy with.
+ * been shown, so empty means "the one that is stored" and the note says so. A new model is asked for one,
+ * because the agent refuses a block that states none — an endpoint with nothing to check takes a placeholder
+ * string, which is what its own configuration sample uses.
  *
  * The reasoning blocks are JSON text, because they are JSON: each is merged into the request body as-is at
  * one reasoning level, and no form of named fields could say what a provider accepts. A blank box is a
@@ -32,7 +33,7 @@ export function AgentModelDialog({ draft: initial, editing, onCancel, onSave }: 
     const { t } = useTranslation();
     const [draft, setDraft] = useState<ModelDraft>(initial);
     const change = (patch: Partial<ModelDraft>) => setDraft((current) => ({ ...current, ...patch }));
-    const ready = modelDraftComplete(draft);
+    const ready = modelDraftComplete(draft, editing);
     // `null` is "not declared", which is a state of its own — a switch, not an empty checkbox row.
     const declared = draft.inputModalities;
     const reasoning = [

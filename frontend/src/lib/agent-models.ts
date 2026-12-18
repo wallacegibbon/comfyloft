@@ -167,9 +167,18 @@ function draftReasoningError(draft: ModelDraft): string {
     return "";
 }
 
-/** Whether a draft says enough to be a model: a name to show, the two things a request needs, and JSON that parses. */
-export function modelDraftComplete(draft: ModelDraft): boolean {
-    return Boolean(draft.name.trim() && draft.modelId.trim() && draft.baseUrl.trim()) && !draftReasoningError(draft);
+/**
+ * Whether a draft says enough to be a model: a name to show, the things a request needs, and JSON that parses.
+ *
+ * The key is asked for only of a model that does not exist yet. An edit leaves the box empty to keep the one
+ * stored — the page is never shown it — so demanding a key there would refuse every save that did not come back
+ * to retype one it cannot read. What is mirrored is AlayaCore's own rule: it has required a key since its v23,
+ * because every provider refuses an empty one when it is built, and nothing on the wire moved for that. An
+ * endpoint with nothing to check takes a placeholder string, which is its own advice for it.
+ */
+export function modelDraftComplete(draft: ModelDraft, editing: boolean): boolean {
+    const keyed = editing || Boolean(draft.apiKey.trim());
+    return Boolean(draft.name.trim() && draft.modelId.trim() && draft.baseUrl.trim() && keyed) && !draftReasoningError(draft);
 }
 
 /** What one edit does to the list: a model added after the others, or one changed or removed where it is. */

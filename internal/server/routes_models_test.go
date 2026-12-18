@@ -271,14 +271,17 @@ func TestSavingModelsRefusesWhatAlayaCoreWouldSkip(t *testing.T) {
 	server, configDir := startModelServer(t)
 
 	for name, body := range map[string]map[string]any{
-		"unknown protocol":           {"models": []any{map[string]any{"name": "x", "protocol-type": "ollama", "base-url": "http://h/v1", "model-id": "m"}}},
-		"no address":                 {"models": []any{map[string]any{"name": "x", "protocol-type": "openai-chat-completions", "model-id": "m"}}},
-		"address is a host and port": {"models": []any{map[string]any{"name": "x", "protocol-type": "openai-chat-completions", "base-url": "localhost:11434", "model-id": "m"}}},
-		"no model name":              {"models": []any{map[string]any{"name": "x", "protocol-type": "openai-chat-completions", "base-url": "http://h/v1"}}},
-		"unknown media":              {"models": []any{map[string]any{"name": "x", "protocol-type": "openai-chat-completions", "base-url": "http://h/v1", "model-id": "m", "input-modalities": []any{"vision"}}}},
+		"unknown protocol":           {"models": []any{map[string]any{"name": "x", "protocol-type": "ollama", "base-url": "http://h/v1", "api-key": "sk-x", "model-id": "m"}}},
+		"no address":                 {"models": []any{map[string]any{"name": "x", "protocol-type": "openai-chat-completions", "api-key": "sk-x", "model-id": "m"}}},
+		"address is a host and port": {"models": []any{map[string]any{"name": "x", "protocol-type": "openai-chat-completions", "base-url": "localhost:11434", "api-key": "sk-x", "model-id": "m"}}},
+		"no model name":              {"models": []any{map[string]any{"name": "x", "protocol-type": "openai-chat-completions", "base-url": "http://h/v1", "api-key": "sk-x"}}},
+		// Required since v23. An endpoint with nothing to check takes a placeholder string, so the refusal is
+		// for a block that states no key at all — and an edit that leaves the box empty keeps the stored one.
+		"no api-key":    {"models": []any{map[string]any{"name": "x", "protocol-type": "openai-chat-completions", "base-url": "http://h/v1", "model-id": "m"}}},
+		"unknown media": {"models": []any{map[string]any{"name": "x", "protocol-type": "openai-chat-completions", "base-url": "http://h/v1", "api-key": "sk-x", "model-id": "m", "input-modalities": []any{"vision"}}}},
 		"one name twice": {"models": []any{
-			map[string]any{"name": "same", "protocol-type": "openai-chat-completions", "base-url": "http://h/v1", "model-id": "m"},
-			map[string]any{"name": "same", "protocol-type": "openai-chat-completions", "base-url": "http://h2/v1", "model-id": "m2"},
+			map[string]any{"name": "same", "protocol-type": "openai-chat-completions", "base-url": "http://h/v1", "api-key": "sk-x", "model-id": "m"},
+			map[string]any{"name": "same", "protocol-type": "openai-chat-completions", "base-url": "http://h2/v1", "api-key": "sk-y", "model-id": "m2"},
 		}},
 	} {
 		status, payload := doJSON(t, server.Client(), http.MethodPut, server.URL+"/api/agent/models", body)
@@ -331,6 +334,7 @@ func TestAFileThisBuildCannotFullyReadIsShownAndRepaired(t *testing.T) {
 name: "one"
 protocol-type: "openai-chat-completions"
 base-url: "http://h/v1"
+api-key: "sk-one"
 model-id: "m"
 context-limit: 262144k
 this line has no colon

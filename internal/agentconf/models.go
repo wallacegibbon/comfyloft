@@ -288,11 +288,15 @@ func (m Model) format() string {
 //
 // The rules are AlayaCore's `validateModel` and `baseURLProblem` (`internal/agent/model_manager.go` there),
 // field for field: a block with neither a name nor a model id is dropped whole, then `protocol-type`,
-// `base-url` and `model-id` are required, the protocol has to be one this build dispatches on — matched
-// exactly, as it is there, where it used to be matched case-insensitively — and the input modalities have to
-// be words it knows. They are copied rather than guessed because the failure they prevent is silent: a
+// `base-url`, `api-key` and `model-id` are required, the protocol has to be one this build dispatches on —
+// matched exactly, as it is there, where it used to be matched case-insensitively — and the input modalities
+// have to be words it knows. They are copied rather than guessed because the failure they prevent is silent: a
 // rejected block is a model that disappears from the picker, and the only trace is a line on the agent's
 // stderr at the next start.
+//
+// `api-key` is required since v23, though nothing on the wire moved for it: every provider refuses an empty key
+// when it is built, so a block without one loaded, appeared in the picker and failed on its first use. A local
+// endpoint that wants no key takes a placeholder string, which is the agent's own advice for it.
 func (m Model) Validate() []string {
 	var problems []string
 	if m.Name == "" && m.ModelID == "" {
@@ -308,6 +312,9 @@ func (m Model) Validate() []string {
 		problems = append(problems, "missing required field base-url")
 	case baseURLProblem(m.BaseURL) != "":
 		problems = append(problems, fmt.Sprintf("invalid base-url %q: %s", m.BaseURL, baseURLProblem(m.BaseURL)))
+	}
+	if m.APIKey == "" {
+		problems = append(problems, "missing required field api-key")
 	}
 	if m.ModelID == "" {
 		problems = append(problems, "missing required field model-id")

@@ -223,19 +223,26 @@ describe("reasoningError", () => {
 });
 
 describe("modelDraftComplete", () => {
-    it("wants a name to show and the two things a request needs", () => {
-        expect(modelDraftComplete({ ...emptyModelDraft, name: "Local", modelId: "qwen", baseUrl: "http://127.0.0.1:9999/v1" })).toBe(true);
-        // The key is optional: a local endpoint answers without one.
-        expect(modelDraftComplete({ ...emptyModelDraft, name: "Local", modelId: "qwen" })).toBe(false);
-        expect(modelDraftComplete({ ...emptyModelDraft, name: "   ", modelId: "qwen", baseUrl: "http://127.0.0.1:9999/v1" })).toBe(false);
+    it("wants a name to show and the things a request needs", () => {
+        // Adding: the key is asked for, because the agent refuses a block that states none.
+        expect(modelDraftComplete({ ...emptyModelDraft, name: "Local", modelId: "qwen", baseUrl: "http://127.0.0.1:9999/v1", apiKey: "local" }, false)).toBe(true);
+        expect(modelDraftComplete({ ...emptyModelDraft, name: "Local", modelId: "qwen", baseUrl: "http://127.0.0.1:9999/v1" }, false)).toBe(false);
+        expect(modelDraftComplete({ ...emptyModelDraft, name: "   ", modelId: "qwen", baseUrl: "http://127.0.0.1:9999/v1", apiKey: "local" }, false)).toBe(false);
+    });
+
+    // Editing: an empty box is the stored key, which the page has never been shown, so demanding one there would
+    // refuse every save that did not come back to retype a key it cannot read.
+    it("does not ask an edit to retype the key it was never shown", () => {
+        expect(modelDraftComplete({ ...emptyModelDraft, name: "Local", modelId: "qwen", baseUrl: "http://127.0.0.1:9999/v1" }, true)).toBe(true);
+        expect(modelDraftComplete({ ...emptyModelDraft, name: "Local", modelId: "qwen" }, true)).toBe(false);
     });
 
     // A form that would send JSON it could not parse is a form that must not save: Save stays off, and the
     // field says why.
     it("wants the reasoning blocks to be JSON objects", () => {
-        const complete = { ...emptyModelDraft, name: "Local", modelId: "qwen", baseUrl: "http://127.0.0.1:9999/v1" };
-        expect(modelDraftComplete({ ...complete, reasoning1: `{"thinking":{"type":"enabled"}}` })).toBe(true);
-        expect(modelDraftComplete({ ...complete, reasoning1: "{oops" })).toBe(false);
-        expect(modelDraftComplete({ ...complete, reasoning2: "nope" })).toBe(false);
+        const complete = { ...emptyModelDraft, name: "Local", modelId: "qwen", baseUrl: "http://127.0.0.1:9999/v1", apiKey: "local" };
+        expect(modelDraftComplete({ ...complete, reasoning1: `{"thinking":{"type":"enabled"}}` }, false)).toBe(true);
+        expect(modelDraftComplete({ ...complete, reasoning1: "{oops" }, false)).toBe(false);
+        expect(modelDraftComplete({ ...complete, reasoning2: "nope" }, false)).toBe(false);
     });
 });

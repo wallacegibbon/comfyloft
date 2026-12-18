@@ -347,34 +347,44 @@ func TestCRLFIsOneFileWithBlocks(t *testing.T) {
 // a file that loads — a rejected block is a model that disappears from the picker with nothing on screen to
 // say why.
 func TestValidateSaysWhatAlayaCoreWouldReject(t *testing.T) {
-	valid := Model{Name: "one", ProtocolType: "openai-chat-completions", BaseURL: "http://127.0.0.1:9999/v1", ModelID: "m"}
+	valid := Model{Name: "one", ProtocolType: "openai-chat-completions", BaseURL: "http://127.0.0.1:9999/v1", APIKey: "sk-one", ModelID: "m"}
 	if problems := valid.Validate(); len(problems) != 0 {
 		t.Fatalf("a valid model was refused: %v", problems)
 	}
 	// Every protocol this build speaks is accepted, and the match is exact: v22 compares the word as written
 	// (`protocol.KnownProtocolType` there), where it used to lowercase it first.
 	for _, protocol := range protocolTypes {
-		if problems := (Model{Name: "one", ProtocolType: protocol, BaseURL: "https://api.example.com", ModelID: "m"}).Validate(); len(problems) != 0 {
+		if problems := (Model{Name: "one", ProtocolType: protocol, BaseURL: "https://api.example.com", APIKey: "sk-one", ModelID: "m"}).Validate(); len(problems) != 0 {
 			t.Errorf("protocol %q was refused: %v", protocol, problems)
 		}
 	}
-	if problems := (Model{Name: "one", ProtocolType: "OpenAI-Chat-Completions", BaseURL: "http://h/v1", ModelID: "m"}).Validate(); len(problems) == 0 {
+	if problems := (Model{Name: "one", ProtocolType: "OpenAI-Chat-Completions", BaseURL: "http://h/v1", APIKey: "sk-one", ModelID: "m"}).Validate(); len(problems) == 0 {
 		t.Error("a protocol spelled differently from the one AlayaCore knows was accepted")
 	}
 
 	for name, model := range map[string]Model{
-		"no name and no model id":   {ProtocolType: "openai-chat-completions", BaseURL: "http://h/v1"},
-		"no protocol":               {Name: "one", BaseURL: "http://h/v1", ModelID: "m"},
-		"a vendor rather than wire": {Name: "one", ProtocolType: "openai", BaseURL: "http://h/v1", ModelID: "m"},
-		"unknown protocol":          {Name: "one", ProtocolType: "ollama", BaseURL: "http://h/v1", ModelID: "m"},
-		"no address":                {Name: "one", ProtocolType: "openai-chat-completions", ModelID: "m"},
-		"address without one":       {Name: "one", ProtocolType: "openai-chat-completions", BaseURL: "localhost:11434", ModelID: "m"},
-		"no model id":               {Name: "one", ProtocolType: "openai-chat-completions", BaseURL: "http://h/v1"},
-		"unknown media":             {Name: "one", ProtocolType: "openai-chat-completions", BaseURL: "http://h/v1", ModelID: "m", InputModalities: []string{"vision"}},
-		"reasoning not object":      {Name: "one", ProtocolType: "openai-chat-completions", BaseURL: "http://h/v1", ModelID: "m", Reasoning1: json.RawMessage(`"plain"`)},
+		"no name and no model id":   {ProtocolType: "openai-chat-completions", BaseURL: "http://h/v1", APIKey: "sk-one"},
+		"no protocol":               {Name: "one", BaseURL: "http://h/v1", APIKey: "sk-one", ModelID: "m"},
+		"a vendor rather than wire": {Name: "one", ProtocolType: "openai", BaseURL: "http://h/v1", APIKey: "sk-one", ModelID: "m"},
+		"unknown protocol":          {Name: "one", ProtocolType: "ollama", BaseURL: "http://h/v1", APIKey: "sk-one", ModelID: "m"},
+		"no address":                {Name: "one", ProtocolType: "openai-chat-completions", APIKey: "sk-one", ModelID: "m"},
+		"address without one":       {Name: "one", ProtocolType: "openai-chat-completions", BaseURL: "localhost:11434", APIKey: "sk-one", ModelID: "m"},
+		// Required since v23, though nothing on the wire moved for it: every provider refuses an empty key when
+		// it is built, so a block with none loaded, showed in the picker and failed on its first use. The word
+		// is the one the agent says, and an endpoint with nothing to check takes a placeholder string.
+		"no api-key":           {Name: "one", ProtocolType: "openai-chat-completions", BaseURL: "http://h/v1", ModelID: "m"},
+		"no model id":          {Name: "one", ProtocolType: "openai-chat-completions", BaseURL: "http://h/v1", APIKey: "sk-one"},
+		"unknown media":        {Name: "one", ProtocolType: "openai-chat-completions", BaseURL: "http://h/v1", APIKey: "sk-one", ModelID: "m", InputModalities: []string{"vision"}},
+		"reasoning not object": {Name: "one", ProtocolType: "openai-chat-completions", BaseURL: "http://h/v1", APIKey: "sk-one", ModelID: "m", Reasoning1: json.RawMessage(`"plain"`)},
 	} {
 		if problems := model.Validate(); len(problems) == 0 {
 			t.Errorf("%s was accepted", name)
 		}
+	}
+
+	// A key that is not empty is a key this build knows nothing about, and it is not this server's to judge:
+	// the refusal is for a block that states none.
+	if problems := (Model{Name: "one", ProtocolType: "openai-chat-completions", BaseURL: "http://h/v1", APIKey: "not-a-real-key", ModelID: "m"}).Validate(); len(problems) != 0 {
+		t.Errorf("a key of no recognisable shape was refused: %v", problems)
 	}
 }

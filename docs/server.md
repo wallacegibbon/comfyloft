@@ -225,7 +225,7 @@ back what AlayaCore says. The server owns no wording, no model choice and no sta
 | `GET`    | `/api/agent/socket/{session}`  | One agent process, named by the client, both directions. A canvas's conversation is kept inside it. |
 | `DELETE` | `/api/agent/session/{session}` | Forget a conversation: releases the process and removes the file. Idempotent. |
 | `GET`    | `/api/agent/models`            | The agent's models, read from `model.conf`: `{models: [{id, name, protocolType, baseUrl, modelId, contextLimit, maxTokens, reasoning0-2, reasoningField, serialToolCalls, inputModalities, hasKey}], problems}`, never a key. No agent process is needed (decisions #363). |
-| `PUT`    | `/api/agent/models`            | Write the whole list — the page's order, so a missing model is a deleted one. An entry without an `api-key` keeps the stored one; `null` removes a reasoning block or the modality declaration. The file is written, then every live agent is told to re-read it. |
+| `PUT`    | `/api/agent/models`            | Write the whole list — the page's order, so a missing model is a deleted one. An entry without an `api-key` keeps the stored one; `null` removes a reasoning block or the modality declaration. A model that states no key at all is refused (400), because the agent rejects such a block at load (decisions #380). The file is written, then every live agent is told to re-read it. |
 | `POST`   | `/mcp` (own listener)          | The agent's tools, reached through `comfyloft-mcp`. Loopback only — never the address above.      |
 
 A session is one `alayacore --rawio` process with one socket, filed under a name the **client** chooses:

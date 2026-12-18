@@ -13313,13 +13313,15 @@ excused export whose number pointed nowhere), `docs/decisions.md` (#48 and #247:
 ## 376. The agent's words are hyphenated, and a file written in the older ones is still read
 
 **Decision** Everything this tree says to AlayaCore or reads back from it is in the vocabulary the installed
-agent speaks — `message_version` 22 (`v0.116.0`): `internal/agent` writes `command-id`, `model-load` and
+agent speaks — `message_version` 22 (`v0.116.0`), the generation that respelled it, which is what the names below
+are a record of: `internal/agent` writes `command-id`, `model-load` and
 `cancel keep-steering`, and reads `model-list`, `notice`, `in-progress`, `call-id`, `is-error` and a `CO`
 failure's `result.text`. `internal/agentconf` writes `model.conf` in the same spelling — `protocol-type`,
 `base-url`, `api-key`, `model-id`, `reasoning-0/1/2`, `serial-tool-calls`, `input-modalities` — and validates
 against the four protocols AlayaCore dispatches on, matched exactly. The preferences form offers those four
 (`MODEL_PROTOCOLS`, `frontend/src/lib/agent-models.ts`), and the request body of `PUT /api/agent/models` keeps
-being the file's shape, so its keys are hyphenated too.
+being the file's shape, so its keys are hyphenated too. #380 moved the installed agent to `message_version` 23
+(`v0.118.0`); nothing listed here moved with it, and what that generation did change is recorded there.
 
 **Why it had to change** Two generations moved and neither keeps a compatibility layer. v21 renamed three wire
 strings (`notify` → `notice`, the tool question's SM type, `:video_config` → its setter) and gave every
@@ -13529,3 +13531,30 @@ bearing it now receives is the mirror of the one #378 measured.
 `workflows/registry.json`, `frontend/src/components/canvas/camera-orbit-geometry.ts`,
 `frontend/src/components/canvas/camera-orbit-widget.ts` (the ring and both drags),
 `frontend/tests/camera-orbit-geometry.test.ts`.
+
+## 380. A model this server saves states a key, because the agent refuses one without it
+
+**Decision** The installed agent is `v0.118.0`, `message_version` 23 (#376 recorded 22 on `v0.116.0`), and nothing this tree writes to it or reads back moved with it — `internal/agent` is unchanged, the six flags it passes are all still there, and the frames and SM types it names are the same. One rule did move, and it is a rule this tree mirrors rather than one it speaks: **`api-key` is required**. `agentconf.Model.Validate` states it in the agent's own words — `missing required field api-key` — between `base-url` and `model-id`, where `validateModel` there puts it, and the preferences form asks a key only of a model that does not exist yet. An edit still leaves the box empty, because empty is how the stored key is kept.
+
+**Why it had to change** Measured on the installed binary, one model in the file and `api-key: ""`: the process exits 1 before it is ready, on stderr `All models were rejected due to configuration errors.`, and on the wire exactly one `SM error` — `model "Local No Key": missing required field api-key — skipped` — with `active-id: 0` and no active name. Every provider refuses an empty key when it is built (`API key is required`), so the agent refuses such a block at load instead of letting it load, appear in the picker and fail on its first use. Without the rule here, `PUT /api/agent/models` writes a row that is on screen and not in the picker, and the only account of it arrives at the next start — which is the state #363's editor exists to end, and the reason #376 copied the rules at all. An endpoint with nothing to check takes a placeholder string, which is the agent's own advice for it and what the form's refusal leaves open.
+
+**Why the form asks only when adding** The page is never shown a key (`hasKey` is all it gets), so an empty box on an existing model means "the one that is stored" — the merge in `mergeModels` keeps it, and `TestAnEditReplacesOnlyWhatItSays` holds that. Demanding a key there would refuse every save that did not come back to retype one it cannot read. The server stays the authority either way: the form's `ready` is a mirror of the same four required fields, and the refusal it cannot pre-empt arrives as a 400 naming the field.
+
+**What the rest of the generation costs** Almost nothing, which is worth recording because "the agent updated" otherwise reads as "everything moved".
+
+- A video's `fps` is a number now, and a content item is refused when it carries another kind's field. This tree reads no video frame and writes no video content item: its `fps` is a ComfyUI graph input (`internal/workflow`), and the frame the agent used to broadcast the default is not broadcast any more.
+- A command's argument text may carry quoted tokens. The one command argument this tree sends is `:cancel`'s `keep-steering` (#238), which holds no space and opens no quote, so the same frame means what it meant.
+- A config block separator is a line of its own, and an empty block is not a block. `agentconf.blocks` already split on a line, so this tree agreed before the agent caught up; what changed is the count — the agent's block numbers in a refusal now line up with the `model N` this tree numbers by position, where an empty block used to push them apart.
+- `--config-path` expands a leading `~`. See the cost below; nothing here does.
+
+**Cost** `AGENT_CONFIG_PATH` holding a leading `~` now names two directories: this server makes and writes a literal `~` beside its working directory, and the agent reads `$HOME/…` — measured by handing `--config-path '~/cf-tilde-probe'` to the installed binary, which created the one under the home directory and left no `~` beside the caller. This entry does not expand it, because an operator whose directory is already the literal one would have their models and keys move, which is the harm #243 and #245 paid. An absolute path is the way through, and it is what the variable's row in `docs/server.md` shows. And a canvas whose `session.alaya` was written before this does not load — the generation rule #376's Cost already names — measured here on `canvases/6b98fc0cfde7`, which carries `message-version: 22`: exit 1, not one frame, `session file version mismatch: got 22, expected 23`. The agent's last words reach the panel through `startFailure`, so the sentence is on screen rather than "connection closed"; the file is the agent's, and the way through is the one its loader names.
+
+**Rejected** Requiring the key of every save, an edit included: every existing model would be refused for a field the page cannot fill. Clearing a stored key through the form: an empty box is already spoken for, and a second control for one rare answer is a control nobody reads. Expanding `~` here so the two sides agree: it moves a directory that already exists, for a value no document suggests. Copying the agent's *values* into the refusal (an empty key is "no endpoint needs one"): the agent refuses it and this tree writes files the agent reads, so the rule is the agent's.
+
+**Tested** `make check` (fmt, vet, `go test` over every package, deadcode) and `npm run check` (i18n 841/808, exports, decisions, comment names, prettier, `tsc --noEmit`); `npx vitest run`. `internal/agentconf`: a block that states no key is refused, in the wording the installed binary uses, and a key of no recognisable shape is not judged — every other case in the table now carries one, so each is refused for the reason it names. `internal/server`: the same refusal through `PUT /api/agent/models`, with the file left exactly as it was, and an edit that says nothing about the key still keeping it. `frontend/tests/agent-models.test.ts`: adding wants a key, editing does not. Both fake agents state `message-version` 23, which is what the installed binary broadcasts — the fakes have always stated the number the real one sends, and `internal/agent/spawn_test.go` reads that frame off it when the binary is on `PATH`. The rule itself was read off the installed binary rather than from its source: the one-model file above, run twice, before and after the change. `npx vitest run` (734), `npm run build`. Not exercised in a browser: the save refusal is a 400 rendered where the list's other problems are.
+
+**Where** `internal/agentconf/models.go` (`Validate`, and the rule list in its comment), `internal/agentconf/models_test.go`,
+`internal/server/routes_models_test.go`, `frontend/src/lib/agent-models.ts` (`modelDraftComplete`),
+`frontend/src/components/settings/agent-model-dialog.tsx` (the call and its header),
+`frontend/tests/agent-models.test.ts`, `internal/agent/session_test.go` and `internal/server/agent_e2e_test.go`
+(the fakes' version frame), `docs/server.md` (the `PUT` row).
