@@ -1,16 +1,20 @@
 /**
  * What a tool call is about, in the few words that name it.
  *
- * "调用 read-file" says what kind of thing happened and nothing about which file, so a transcript of ten
- * reads reads as ten identical lines. The argument that identifies the subject is the one thing worth
- * showing — a path, a command, a pattern — and it is read out of the call's own JSON rather than out of
+ * "调用 read" says what kind of thing happened and nothing about which file, so a transcript of
+ * ten reads reads as ten identical lines. The argument that identifies the subject is the one thing
+ * worth showing — a path, a command — and it is read out of the call's own JSON rather than out of
  * the tool's name, so a call whose arguments have not arrived yet simply has no subject.
  *
- * A file read is also about *where* in the file, so `read-file` carries the line range too. That half is
+ * A file read is also about *where* in the file, so `read` carries the line range too. That half is
  * drawn apart from the subject (`range`), because it is short and the path is not: the panel lets the path
  * give way with an ellipsis and keeps "start=1, count=40" whole.
  *
- * The table covers AlayaCore's built-in tools, whose arguments are known here by name. A tool that is not
+ * The table covers AlayaCore's built-in tools, whose arguments are known here by name — `read`, `edit`,
+ * `write` and `shell`, the set as of message-version 25, which took the bare verb from `read-file` and
+ * retired `search-content` outright (code search is `rg` through `shell`). A key that names a tool the
+ * agent no longer has is not merely dead: it is the reason a call whose name moved falls to `NOTHING` and
+ * loses its subject — a transcript that quietly stops saying which file was read. A tool that is not
  * in it — the canvas's own, whose arguments are ids and whose line already sits in the panel that drew the
  * canvas — has no subject, and the line stays as it was.
  */
@@ -20,17 +24,16 @@ type Narrowing = { field: string; label: string };
 
 /** Per tool, the argument that names the call's subject, and the numbers that narrow it. */
 const SUBJECTS: Record<string, { field: string; range?: Narrowing[] }> = {
-    "read-file": {
+    read: {
         field: "path",
         range: [
             { field: "start-line", label: "start" },
             { field: "num-lines", label: "count" },
         ],
     },
-    "edit-file": { field: "path" },
-    "write-file": { field: "path" },
-    "execute-command": { field: "command" },
-    "search-content": { field: "pattern" },
+    edit: { field: "path" },
+    write: { field: "path" },
+    shell: { field: "command" },
 };
 
 const NOTHING = { subject: "", range: "" };

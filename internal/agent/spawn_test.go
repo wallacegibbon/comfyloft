@@ -82,3 +82,27 @@ func TestSpawnStartsTheAgentAndReportsItsModel(t *testing.T) {
 		t.Errorf("model frame = %v; the canvas needs the active model to display it", model)
 	}
 }
+
+// TestTheToolTheServerAsksForIsTheAgentsOwn: `--builtin-tools` is a vocabulary the agent owns and it
+// moved — the built-ins took the bare verb at message-version 24, so `read-file` became `read` — and a
+// name it does not know is refused at startup. The refusal is not a frame: the process ends before it
+// says anything, so `waitReady` reports "the agent stopped before it was ready" and the panel shows a
+// dead connection for what is really one string. This runs the installed binary because only it knows
+// whether the name is still its own, and no fake can say so.
+func TestTheToolTheServerAsksForIsTheAgentsOwn(t *testing.T) {
+	proc, err := Spawn(SpawnOptions{Binary: testCore(t), ConfigPath: t.TempDir(), Tools: ToolRead})
+	if err != nil {
+		t.Fatalf("spawn: %v", err)
+	}
+	defer proc.Release()
+
+	// collectStartup returns only once the agent has said it is ready, and fails with the agent's last
+	// line of stderr when it did not — which is where `unknown built-in tool(s)` would surface.
+	messages := collectStartup(t, proc)
+	if tail := proc.Stderr.Last(); tail != "" {
+		t.Errorf("the agent started but said %q; a tool it does not know is refused before the first frame", tail)
+	}
+	if len(messages) == 0 {
+		t.Fatal("no startup frames; the tool name cost the session its startup broadcast")
+	}
+}

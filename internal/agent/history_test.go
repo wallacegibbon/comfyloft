@@ -22,7 +22,7 @@ func TestTranscriptFoldsTheStreamingPlaneIntoTheMessage(t *testing.T) {
 	var talk transcript
 	talk.record(&Frame{Tag: TagUserX, Value: `{"id":"1","type":"text","text":"remember the violet"}`})
 	// A call is the name and then the arguments, with previews of the arguments in between.
-	talk.record(&Frame{Tag: TagAssistantF, Value: `{"call-id":"call-1","name":"read-file","id":"3"}`})
+	talk.record(&Frame{Tag: TagAssistantF, Value: `{"call-id":"call-1","name":"read","id":"3"}`})
 	talk.record(&Frame{Tag: TagAssistantFDelta, Value: `{"call-id":"call-1","delta":"{\"path\":"}`})
 	talk.record(&Frame{Tag: TagAssistantF, Value: `{"call-id":"call-1","input":{"path":"/skills/SKILL.md"},"id":"3"}`})
 	talk.record(&Frame{Tag: TagUserF, Value: `{"call-id":"call-1","output":[{"type":"text","text":"a file"}],"id":"4"}`})
@@ -41,7 +41,7 @@ func TestTranscriptFoldsTheStreamingPlaneIntoTheMessage(t *testing.T) {
 		t.Fatalf("conversation = %s, want %s (%+v)", got, want, events)
 	}
 	// One call, not one per frame it arrived in, and with both halves of it.
-	if events[1].Name != "read-file" || !strings.Contains(events[1].Input, "SKILL.md") {
+	if events[1].Name != "read" || !strings.Contains(events[1].Input, "SKILL.md") {
 		t.Fatalf("call = %+v, want the name and the arguments together", events[1])
 	}
 	if events[3].Text != "thinking" {

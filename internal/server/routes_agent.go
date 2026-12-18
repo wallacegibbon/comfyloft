@@ -64,15 +64,17 @@ func (s *Server) handleAgentSessionDelete(ctx *httpx.Ctx) error {
 // agentOptions is what every spawn needs. The wording (skills) and the tools are passed through from
 // configuration: the server has no opinion about either.
 //
-// Every spawn gets the same options, and `read-file` is the only tool: the H3 prompt rewrite works by
-// reading a `SKILL.md`, and an agent that could not read one could not load a skill at all. Nothing
-// here can hand itself a shell.
+// Every spawn gets the same options, and `agent.ToolRead` is the only tool: the H3 prompt rewrite works
+// by reading a `SKILL.md`, and an agent that could not read one could not load a skill at all. Nothing
+// here can hand itself a shell. The name is AlayaCore's — it took the bare verb at message-version 24
+// (from `read-file`), and a name it no longer knows is refused at startup rather than ignored, so this
+// string is the difference between an agent that starts and a panel that says "connection closed".
 func (s *Server) agentOptions() agent.SpawnOptions {
 	return agent.SpawnOptions{
 		Binary:     s.cfg.AgentBin,
 		ConfigPath: s.cfg.AgentConfigPath,
 		Skills:     s.cfg.AgentSkills,
-		Tools:      "read-file",
+		Tools:      agent.ToolRead,
 		// The context threshold for summarizing (`AGENT_AUTO_SUMMARIZE`) is the one number the operator may
 		// set that AlayaCore cannot read from its own config file. 0 leaves the flag off entirely. What the
 		// server says about its own tools is not a flag: it is served on the MCP endpoint, which is where

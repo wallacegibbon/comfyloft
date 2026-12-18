@@ -33,7 +33,7 @@ while [ $# -gt 0 ]; do
     *) shift ;;
   esac
 done
-printf 'SM{"type":"version","data":{"message-version":23,"core-version":"fake-1"}}\n'
+printf 'SM{"type":"version","data":{"message-version":25,"core-version":"fake-1"}}\n'
 printf 'SM{"type":"model-list","data":{"models":[{"id":1,"name":"Fake / one","protocol-type":"openai-chat-completions","base-url":"http://127.0.0.1:1/v1","api-key":"secret-key","model-id":"m","context-limit":1000},{"id":2,"name":"Fake / two","protocol-type":"openai-chat-completions","base-url":"http://127.0.0.1:1/v1","api-key":"secret-key-2","model-id":"m2","context-limit":2000}]}}\n'
 printf 'SM{"type":"model","data":{"active-id":1,"active-name":"Fake / one","context-limit":1000}}\n'
 printf 'SM{"type":"reasoning-level","data":{"level":1}}\n'
@@ -101,7 +101,7 @@ while IFS= read -r line; do
       if [ -n "$SUMMARIZE" ]; then
         printf 'SM{"type":"notice","data":{"text":"Summarizing conversation..."}}\n'
         printf 'SM{"type":"task","data":{"in-progress":true}}\n'
-        printf 'AF{"call-id":"call-2","name":"read-file","id":"3"}\n'
+        printf 'AF{"call-id":"call-2","name":"read","id":"3"}\n'
         printf 'UF{"call-id":"call-2","output":[{"type":"text","text":"no such file"}],"is-error":true,"id":"4"}\n'
         printf 'Ax{"id":"2","type":"text","text":"done"}\n'
         printf 'SM{"type":"task","data":{"in-progress":false}}\n'
@@ -109,7 +109,7 @@ while IFS= read -r line; do
       fi
       printf 'SM{"type":"steering","data":{"phase":"queued","text":"steering queued"}}\n'
       printf 'SM{"type":"task","data":{"in-progress":true,"current-step":1,"context-tokens":5}}\n'
-      printf 'AF{"call-id":"call-1","name":"read-file","id":"3"}\n'
+      printf 'AF{"call-id":"call-1","name":"read","id":"3"}\n'
       printf 'AF{"call-id":"call-1","input":{"path":"/skills/SKILL.md"},"id":"3"}\n'
       printf 'UF{"call-id":"call-1","output":[{"type":"text","text":"a file"}],"id":"4"}\n'
       printf 'Ax{"id":"2","type":"text","text":"hello "}\n'
@@ -118,7 +118,7 @@ while IFS= read -r line; do
       printf 'SM{"type":"task","data":{"in-progress":false,"context-tokens":9}}\n'
       if [ -n "$SESSION" ]; then
         printf 'AX{"type":"reasoning","text":"thinking about it"}\n' >> "$SESSION"
-        printf 'AF{"call-id":"call-1","name":"read-file","input":{"path":"/skills/SKILL.md"}}\n' >> "$SESSION"
+        printf 'AF{"call-id":"call-1","name":"read","input":{"path":"/skills/SKILL.md"}}\n' >> "$SESSION"
         printf 'UF{"call-id":"call-1","output":[{"type":"text","text":"a file"}],"id":"4"}\n' >> "$SESSION"
         printf 'AX{"type":"text","text":"hello world"}\n' >> "$SESSION"
       fi ;;
@@ -596,7 +596,7 @@ func TestSocketRelaysTheToolItUsed(t *testing.T) {
 	for _, event := range seen {
 		switch event["type"] {
 		case "tool_call":
-			if event["name"] == "read-file" {
+			if event["name"] == "read" {
 				named = true
 			}
 			if input, _ := event["input"].(string); strings.Contains(input, "SKILL.md") {
@@ -628,7 +628,7 @@ func TestSocketRelaysTheSystemNoticeAndTheFailure(t *testing.T) {
 		case "notice":
 			notice = event["text"] == "Summarizing conversation..."
 		case "tool_call":
-			called = event["name"] == "read-file"
+			called = event["name"] == "read"
 		case "tool_result":
 			failed = event["isError"] == true && event["output"] == "no such file"
 		}
@@ -707,7 +707,7 @@ func TestASocketGoingAwayKeepsTheAgent(t *testing.T) {
 		t.Fatalf("first replayed entry = %v, want the user's words", said)
 	}
 	called := replayed[1].(map[string]any)
-	if called["name"] != "read-file" || !strings.Contains(called["input"].(string), "SKILL.md") {
+	if called["name"] != "read" || !strings.Contains(called["input"].(string), "SKILL.md") {
 		t.Fatalf("replayed call = %v, want the call and its arguments", called)
 	}
 	if got := replayedText(replayed); got != "hello world" {

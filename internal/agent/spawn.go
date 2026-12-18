@@ -40,6 +40,17 @@ type Process struct {
 	waitErr  error
 }
 
+// ToolRead is the built-in that reads a file: the one this server enables, so that an agent can load a
+// skill by reading its `SKILL.md`.
+//
+// The name is AlayaCore's and it moved: the built-ins took the bare verb at message-version 24, so this
+// was `read-file` before. It lives here as a constant because the string is load-bearing in a way a
+// comment is not — `--builtin-tools` names an unknown tool and the agent refuses to start, writing no
+// frame at all, which reaches the page as "connection closed" rather than as the reason. Only the
+// installed binary knows the vocabulary, which is what `TestTheToolTheServerAsksForIsTheAgentsOwn`
+// checks against it.
+const ToolRead = "read"
+
 // SpawnOptions is what one request may influence. Everything else is the operator's, fixed in the
 // server's configuration: the config directory, the tool list, the skill container.
 type SpawnOptions struct {
@@ -50,6 +61,7 @@ type SpawnOptions struct {
 	Skills string
 	// Tools is the `--builtin-tools` list. Read-only file access is what a skill needs in order to be
 	// activated at all (the agent loads a skill by reading its SKILL.md); no other tool is enabled.
+	// `ToolRead` is that name.
 	Tools string
 	// Env is what this spawn knows that the operator's environment does not: where the MCP bridge should
 	// send its calls, and which session it speaks for. AlayaCore hands its environment to the stdio

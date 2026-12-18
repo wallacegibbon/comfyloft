@@ -104,7 +104,7 @@ driving the server through the user's browser.
 That rule does not apply to anything that is not a browser, and it was never the whole surface: a
 client that can reach the port can submit runs (burning GPU time on the machine behind `COMFY_URL`),
 read and delete everything under `CANVAS_ROOT` — the documents and their media — and open
-`/api/agent/socket/{name}`, which spawns AlayaCore with `read-file` enabled, so it can also read files
+`/api/agent/socket/{name}`, which spawns AlayaCore with `read` enabled, so it can also read files
 on the server's host. `POST /api/resources/install` is the one dangerous route with its own lock (it
 refuses to write into ComfyUI's folders unless `INSTALL_INTO_COMFY=1`).
 
@@ -308,7 +308,7 @@ frame, and the connection it replaced is told `closed`. One session still has on
 readers would take half the frames each — but the eyes belong to the newest tab, because that is the
 one in front of the person (#160).
 
-A built-in tool (`read-file`, enabled for the skills the agent loads) runs inside AlayaCore, so the call
+A built-in tool (`read`, enabled for the skills the agent loads) runs inside AlayaCore, so the call
 and its result arrive as frames and the server relays both without answering either.
 
 ### The agent's hands are MCP, over a bridge
