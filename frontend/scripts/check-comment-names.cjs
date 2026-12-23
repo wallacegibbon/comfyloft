@@ -48,6 +48,9 @@ const OUTSIDE = {
     "frontend/src/stores/use-config-store.ts": ["channelMode"], // a field deleted with cloud mode; the sentence is about the deletion
     "frontend/src/lib/canvas/agent-usage.ts": ["formatTokenCount"], // AlayaCore's own formatter, mirrored on purpose
     "frontend/tests/agent-usage.test.ts": ["formatTokenCount"], // the same, named where the mirror is tested
+    // The layout a message's time is drawn in is AlayaCore's too, and mirrored on purpose: the transcript
+    // dates a message the way the agent's own interface dates one, so the two agree cell for cell.
+    "frontend/src/lib/canvas/agent-transcript.ts": ["timestampLayout"], // its constants.go, in internal/adapters/terminal
     "frontend/src/lib/canvas/canvas-node-geometry.ts": ["snapNodesIntoGroup"], // a whole-gesture rule #339 deleted; the comment says it is gone
     "frontend/src/i18n/index.ts": ["languageChanged"], // i18next's own event, which use-settings-store really listens for
     // `model.conf` is read and written in Go now (`internal/agentconf`), and every name those comments cite is

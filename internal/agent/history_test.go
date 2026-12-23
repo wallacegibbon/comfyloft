@@ -120,3 +120,46 @@ func TestSessionKeepsTheConversationWithNobodyWatching(t *testing.T) {
 		t.Fatalf("answer = %q, want the agent's words", got)
 	}
 }
+
+// TestTranscriptKeepsTheTimeTheAgentStated: a message's time is the agent's, not this side's.
+//
+// The blocks arrive as a v26 stream: an empty `AX` that opens, the fragments, an empty `AX` that closes.
+// The fragments carry an id and no time, so the folded part gets the instant from the frame that opened
+// it — and the frame it is folded into carries that instant too, because the same conversation replayed
+// from a session file arrives as one `AX` per block already carrying it. A part folded out of four
+// hundred tokens and a block read back from disk therefore state the same time, which is what lets a
+// panel that reloads show an answer at the hour it was said rather than the hour it was re-read.
+func TestTranscriptKeepsTheTimeTheAgentStated(t *testing.T) {
+	var talk transcript
+	const opened = "2026-12-23T10:00:00Z"
+	talk.record(&Frame{Tag: TagAssistantX, Value: `{"id":"4","time":"` + opened + `","type":"reasoning"}`})
+	talk.record(&Frame{Tag: TagAssistantXDelta, Value: `{"id":"4","type":"reasoning","text":"think "}`})
+	talk.record(&Frame{Tag: TagAssistantXDelta, Value: `{"id":"4","type":"reasoning","text":"ing"}`})
+	talk.record(&Frame{Tag: TagAssistantX, Value: `{"id":"4","time":"` + opened + `","type":"reasoning"}`})
+
+	events := talk.events()
+	if len(events) != 1 {
+		t.Fatalf("conversation = %d events, want the one block (%+v)", len(events), events)
+	}
+	if events[0].Time != opened {
+		t.Errorf("folded block states %q, want the opener's %q", events[0].Time, opened)
+	}
+	// And the frame itself keeps it, so a reload reads the same number rather than re-deriving one.
+	if !strings.Contains(talk.frames[0].Value, `"time":"`+opened+`"`) {
+		t.Errorf("kept frame = %s, want the block's time in it", talk.frames[0].Value)
+	}
+}
+
+// TestTranscriptTimeComesFromTheAgentOrNotAtAll: a block whose frames name no instant gets none.
+//
+// This is what a conversation written before the agent stated block times looks like, and what an SM
+// frame looks like. Inventing one here would put a number on screen that the agent never said, and that
+// a reload — reading the file, where no such number exists — would not agree with.
+func TestTranscriptTimeComesFromTheAgentOrNotAtAll(t *testing.T) {
+	var talk transcript
+	talk.record(&Frame{Tag: TagAssistantXDelta, Value: `{"id":"1","type":"text","text":"no time was stated"}`})
+	events := talk.events()
+	if len(events) != 1 || events[0].Time != "" {
+		t.Fatalf("event = %+v, want the words and no time", events)
+	}
+}

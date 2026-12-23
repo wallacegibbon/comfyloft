@@ -30,13 +30,19 @@ import (
 type transcript struct {
 	frames []Frame
 	open   *openPart
+	// times is what each block's frames said about when it opened, keyed by the history id its frames
+	// carry. It exists because the opener arrives before the first fragment and the fragments carry no
+	// time of their own: this is where the time waits for the part it belongs to, so that a part folded
+	// out of four hundred tokens is written back with the one instant the agent stated for it.
+	times map[string]string
 }
 
 // openPart is the run of deltas being folded into one message part: the id AlayaCore gave it (text and
-// reasoning are two parts with two ids) and the words so far.
+// reasoning are two parts with two ids), the words so far, and the time the block opened at.
 type openPart struct {
 	id   string
 	kind string
+	time string
 	text strings.Builder
 }
 
@@ -51,12 +57,21 @@ func (t *transcript) record(frame *Frame) {
 		t.keepCall(frame)
 	case TagAssistantX:
 		// Written whole: `--no-delta`, or a session file, where the text is in the frame. A live turn with
-		// deltas on ends its messages with the same tag and no text at all — a terminator, and the words
-		// are already folded.
-		t.close()
-		if _, text, ok := contentDelta(frame.Value); !ok || strings.TrimSpace(text) == "" {
+		// deltas on opens and closes its blocks with the same tag and no text at all — two markers, and
+		// the words are already folded. Either marker is where the block's time is learned: the fragments
+		// that follow carry the id and no time.
+		id, _, text, ok := contentDelta(frame.Value)
+		if !ok || strings.TrimSpace(text) == "" {
+			if at := frameTime(frame.Value); at != "" && id != "" {
+				if t.times == nil {
+					t.times = map[string]string{}
+				}
+				t.times[id] = at
+			}
+			t.close()
 			return
 		}
+		t.close()
 		t.frames = append(t.frames, *frame)
 	case TagAssistantXDelta:
 		t.fold(frame)
@@ -128,21 +143,17 @@ func blankJSON(raw json.RawMessage) bool {
 
 // fold appends one token to the part being written, opening a new one when the id or the kind changes.
 func (t *transcript) fold(frame *Frame) {
-	var item struct {
-		ID   string `json:"id"`
-		Type string `json:"type"`
-		Text string `json:"text"`
-	}
-	if json.Unmarshal([]byte(frame.Value), &item) != nil || item.Text == "" {
+	id, kind, text, ok := contentDelta(frame.Value)
+	if !ok || text == "" {
 		return
 	}
-	if t.open != nil && t.open.id == item.ID && t.open.kind == item.Type {
-		t.open.text.WriteString(item.Text)
+	if t.open != nil && t.open.id == id && t.open.kind == kind {
+		t.open.text.WriteString(text)
 		return
 	}
 	t.close()
-	t.open = &openPart{id: item.ID, kind: item.Type}
-	t.open.text.WriteString(item.Text)
+	t.open = &openPart{id: id, kind: kind, time: t.times[id]}
+	t.open.text.WriteString(text)
 }
 
 // close turns the part being written into the `AX` frame it would have been, if there is one.
@@ -156,9 +167,10 @@ func (t *transcript) close() {
 	}
 	part := struct {
 		ID   string `json:"id,omitempty"`
+		Time string `json:"time,omitempty"`
 		Type string `json:"type"`
 		Text string `json:"text"`
-	}{ID: t.open.id, Type: t.open.kind, Text: t.open.text.String()}
+	}{ID: t.open.id, Time: t.open.time, Type: t.open.kind, Text: t.open.text.String()}
 	t.open = nil
 	body, err := json.Marshal(part)
 	if err != nil {

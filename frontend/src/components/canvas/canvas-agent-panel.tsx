@@ -7,6 +7,7 @@ import { insertSpoken } from "@/lib/canvas/agent-dictation";
 import {
     agentIsWorking,
     agentRunState,
+    formatMessageTime,
     queueFromFrame,
     resumeTurn,
     textOf,
@@ -707,6 +708,13 @@ export function CanvasAgentPanel({ canvasId, nodes, onFocusNode, onPickNode }: P
                         </div>
                     ) : (
                         <div key={message.id} className={message.role === "user" ? "rounded-xl px-3 py-2" : "mr-2 space-y-1"} style={message.role === "user" ? { background: theme.node.fill, border: `1px solid ${theme.node.stroke}` } : undefined}>
+                            {/* The message's own time, at the right edge and always there — the placement and
+                                the layout both follow the agent's own interface (`formatMessageTime` states
+                                why). It is the instant the agent gave the frame that opened this bubble, so
+                                it does not move as the answer grows and a reload reads the same hour. No time
+                                is drawn for a message the agent gave none to: an SM `notice` or `error` says
+                                no instant, and a borrowed one would be a number nobody stated. */}
+                            {formatMessageTime(message.time) ? <div className="text-right text-[10px] leading-none opacity-45 tabular-nums">{formatMessageTime(message.time)}</div> : null}
                             {/* The parts, in the order the frames arrived: a sentence, a call, the sentence
                                 that reads its result — never the calls gathered at the top. */}
                             {message.parts.map((part, index) =>

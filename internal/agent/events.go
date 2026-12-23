@@ -15,6 +15,18 @@ type Event struct {
 	// delta, reasoning(delta), done
 	Text string `json:"text,omitempty"`
 
+	// Time is the instant the agent gave this frame, in its own words: RFC3339, the moment the block
+	// opened whose frame this is — for a `UF`, when the tool ended. It is the agent's clock and no one
+	// else's, which is what makes a panel that reloads show the same time as the one that watched the
+	// answer arrive: the frame carrying it is written into the session file too, so both sides read the
+	// same number instead of each keeping a clock of its own.
+	//
+	// Empty when the frame named none, and that is a fact rather than a gap. The deltas (`Ax`) carry an
+	// id and no time, so theirs is stamped from the block's opening `AX`; and no SM frame names an
+	// instant at all, so a `notice` or an `error` carries none and a page draws nothing rather than
+	// inventing a time the agent never stated.
+	Time string `json:"time,omitempty"`
+
 	// usage: the agent's own telemetry for the task it is running — SM `task`'s `context-tokens`,
 	// `step-tps` and `ttft-ms`: how full the context is, and how fast the last step went, latency
 	// included. Relayed as the agent restates it, never computed here, because the numbers are a
@@ -340,16 +352,36 @@ func systemMessage(value string) (string, json.RawMessage, bool) {
 	return envelope.Type, envelope.Data, true
 }
 
-// contentDelta is the Ax body: a content item, `text` or `reasoning`.
-func contentDelta(value string) (kind, text string, ok bool) {
+// contentDelta is the `Ax`/`AX` body: a content item, `text` or `reasoning`, and the history id naming
+// the block it belongs to. The id is what ties a fragment to the frame that opened its block — the
+// fragments carry it and not the block's time, which only the authoritative frames state.
+func contentDelta(value string) (id, kind, text string, ok bool) {
 	var item struct {
+		ID   string `json:"id"`
 		Type string `json:"type"`
 		Text string `json:"text"`
 	}
 	if json.Unmarshal([]byte(value), &item) != nil {
-		return "", "", false
+		return "", "", "", false
 	}
-	return item.Type, item.Text, true
+	return item.ID, item.Type, item.Text, true
+}
+
+// frameTime is the instant a frame names, in the agent's own words.
+//
+// Only the authoritative frames carry one — every `AX`, `AF`, `UF` and the `UX` echo — and the deltas
+// (`Ax`, `Af`, `Uf`) carry an id and no time, nor does any SM frame. So this is empty for those, and a
+// caller with nothing to draw draws nothing: the alternative is a clock of this side's own, and a
+// conversation replayed from its session file would then read a different time than the page that
+// watched it happen.
+func frameTime(value string) string {
+	var payload struct {
+		Time string `json:"time"`
+	}
+	if json.Unmarshal([]byte(value), &payload) != nil {
+		return ""
+	}
+	return payload.Time
 }
 
 // sessionState is the SM session payload.
@@ -435,7 +467,7 @@ func toolCall(value string) (Event, bool) {
 	if json.Unmarshal([]byte(value), &payload) != nil || payload.CallID == "" {
 		return Event{}, false
 	}
-	return Event{Type: "tool_call", CallID: payload.CallID, Name: payload.Name, Input: string(payload.Input)}, true
+	return Event{Type: "tool_call", CallID: payload.CallID, Name: payload.Name, Input: string(payload.Input), Time: frameTime(value)}, true
 }
 
 // toolResult is the UF body. The output is a list of content items; the text of the first is what
@@ -458,7 +490,7 @@ func toolResult(value string) (Event, bool) {
 	if len(payload.Output) > 0 {
 		text = payload.Output[0].Text
 	}
-	return Event{Type: "tool_result", CallID: payload.CallID, Output: text, IsError: payload.IsError}, true
+	return Event{Type: "tool_result", CallID: payload.CallID, Output: text, IsError: payload.IsError, Time: frameTime(value)}, true
 }
 
 // systemNotice is the SM `notice` body: one sentence, and nothing else to it.
@@ -514,19 +546,19 @@ func replayed(frame *Frame) (Event, bool) {
 	switch frame.Tag {
 	case TagUserX:
 		if text, ok := userContent(frame.Value); ok {
-			return Event{Type: "user", Text: text}, true
+			return Event{Type: "user", Text: text, Time: frameTime(frame.Value)}, true
 		}
 		return Event{}, false
 	case TagAssistantX:
-		kind, text, ok := contentDelta(frame.Value)
+		_, kind, text, ok := contentDelta(frame.Value)
 		if !ok || strings.TrimSpace(text) == "" {
 			return Event{}, false
 		}
 		switch kind {
 		case "text":
-			return Event{Type: "delta", Text: text}, true
+			return Event{Type: "delta", Text: text, Time: frameTime(frame.Value)}, true
 		case "reasoning":
-			return Event{Type: "reasoning", Text: text}, true
+			return Event{Type: "reasoning", Text: text, Time: frameTime(frame.Value)}, true
 		}
 		return Event{}, false
 	case TagAssistantF:

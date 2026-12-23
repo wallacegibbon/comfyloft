@@ -80,6 +80,16 @@ func splitForPrompt(prompt string) []string {
 	return []string{prompt}
 }
 
+// blockTimes is when each content block opened, as the agent's own frames said — keyed by the history id
+// its frames carry.
+//
+// It is a table and not a "current block", because the opener and the fragments that follow are separate
+// frames and a page may be told about one while it is still reading the other. It holds what the agent
+// stated and nothing this side measured: a time invented here would be a different number from the one in
+// the session file, and a panel that reloads would show an answer a different time than the one that
+// watched it arrive.
+type blockTimes map[string]string
+
 // turnChange is what one frame did to the turn in flight.
 //
 // A turn begins at the send — the message is out, and the wait for its first word is already the wait on
@@ -102,24 +112,35 @@ const (
 
 // turnStep applies one frame and reports what it did to the turn — where it began, where it ended, or nothing.
 // It is the whole of what reading an agent means: a frame is a frame, whatever asked for it.
-func turnStep(state *startup, frame *Frame, emit func(Event)) turnChange {
+func turnStep(state *startup, times blockTimes, frame *Frame, emit func(Event)) turnChange {
 	switch frame.Tag {
 	case TagUserX:
 		// The agent echoing what the canvas sent. A user message comes from here and nowhere else, so
 		// the panel has nothing of its own to draw — and nothing to keep in step with the transcript.
 		if text, ok := userContent(frame.Value); ok {
-			emit(Event{Type: "user", Text: text})
+			emit(Event{Type: "user", Text: text, Time: frameTime(frame.Value)})
+		}
+	case TagAssistantX:
+		// A block's opening and closing frames. With deltas on both are empty and neither is news on its
+		// own, but both name the instant the block opened at, and the fragments that ride between them
+		// carry an id and no time — so this is where a streaming answer learns when it began.
+		id, _, text, ok := contentDelta(frame.Value)
+		if !ok || id == "" || strings.TrimSpace(text) != "" {
+			return turnUnchanged
+		}
+		if at := frameTime(frame.Value); at != "" {
+			times[id] = at
 		}
 	case TagAssistantXDelta:
-		kind, text, ok := contentDelta(frame.Value)
+		id, kind, text, ok := contentDelta(frame.Value)
 		if !ok {
 			return turnUnchanged
 		}
 		switch kind {
 		case "text":
-			emit(Event{Type: "delta", Text: text})
+			emit(Event{Type: "delta", Text: text, Time: times[id]})
 		case "reasoning":
-			emit(Event{Type: "reasoning", Text: text})
+			emit(Event{Type: "reasoning", Text: text, Time: times[id]})
 		}
 	case TagAssistantF, TagUserF:
 		// A built-in tool runs inside AlayaCore: the call and its result both come back here, and the

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { referenceBlock, referenceLine } from "@/lib/canvas/agent-references";
-import { agentIsWorking, agentRunState, queueFromFrame, resumeTurn, transcriptEvent, transcriptWindow, turnFromFrame, turnStartedAt, type ToolStep, type TranscriptMessage } from "@/lib/canvas/agent-transcript";
+import { agentIsWorking, agentRunState, formatMessageTime, queueFromFrame, resumeTurn, transcriptEvent, transcriptWindow, turnFromFrame, turnStartedAt, type ToolStep, type TranscriptMessage } from "@/lib/canvas/agent-transcript";
 import type { AgentEvent } from "@/services/api/agent";
 
 /**
@@ -331,7 +331,7 @@ describe("the instant the running turn began", () => {
 });
 
 describe("the tail a long conversation is drawn from", () => {
-    const message = (index: number): TranscriptMessage => ({ id: `m${index}`, role: "assistant", parts: [{ kind: "text", text: `第 ${index} 条` }], mentions: [], streaming: false });
+    const message = (index: number): TranscriptMessage => ({ id: `m${index}`, role: "assistant", parts: [{ kind: "text", text: `第 ${index} 条` }], mentions: [], streaming: false, time: "" });
 
     it("a conversation that fits is drawn whole, with nothing hidden", () => {
         const messages = [message(1), message(2)];
@@ -382,5 +382,36 @@ describe("a page that comes back in the middle of a turn", () => {
         const messages = fold({ type: "user", text: "画一只猫" });
         expect(resumeTurn(messages)).toBe(messages);
         expect(resumeTurn([])).toEqual([]);
+    });
+});
+
+describe("the time a message carries", () => {
+    /**
+     * Every message is dated with the instant the agent stated for it, and nothing else.
+     *
+     * The agent's own interface dates a message the same way and for the same reason: the number is the
+     * one on the frame, so a conversation reloaded from its session file reads the hour it was said
+     * rather than the hour it was re-read. A page clock would be a different number, and the gap would
+     * be the model's time-to-first-token.
+     */
+    it("a bubble takes the time of the frame that opened it, and later frames do not move it", () => {
+        const messages = fold({ type: "user", text: "hi", time: "2026-12-23T10:00:00Z" }, { type: "delta", text: "one", time: "2026-12-23T10:00:05Z" }, { type: "delta", text: " two", time: "2026-12-23T10:00:31Z" });
+        expect(messages.map((message) => message.time)).toEqual(["2026-12-23T10:00:00Z", "2026-12-23T10:00:05Z"]);
+    });
+
+    it("a notice or an error carries none, because no SM frame names an instant", () => {
+        const messages = fold({ type: "notice", text: "summarizing" }, { type: "error", message: "refused" });
+        expect(messages.map((message) => message.time)).toEqual(["", ""]);
+    });
+
+    it("is drawn the way the agent's own interface draws it — MM/DD HH:MM:SS, no year", () => {
+        // Pinned through a fixed offset so the assertion does not depend on the machine's zone.
+        const at = new Date("2026-12-23T16:32:07+08:00");
+        const two = (value: number) => String(value).padStart(2, "0");
+        const want = `${two(at.getMonth() + 1)}/${two(at.getDate())} ${two(at.getHours())}:${two(at.getMinutes())}:${two(at.getSeconds())}`;
+        expect(formatMessageTime("2026-12-23T16:32:07+08:00")).toBe(want);
+        // A message with no instant, and a value that is not one, both draw nothing.
+        expect(formatMessageTime("")).toBe("");
+        expect(formatMessageTime("not a time")).toBe("");
     });
 });

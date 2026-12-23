@@ -50,6 +50,12 @@ export type TranscriptMessage = {
     mentions: Citation[];
     /** An assistant message is still being written until the turn ends. */
     streaming: boolean;
+    /**
+     * When the agent says this message opened, in its own words (RFC3339) — the instant of the frame
+     * that opened it, never a clock of this page's. Empty when the agent stated none, which is every
+     * `notice` and `error`: those bubbles carry no timestamp rather than a number nobody said.
+     */
+    time: string;
 };
 
 let sequence = 0;
@@ -61,8 +67,8 @@ function nextMessageId(): string {
 }
 
 /** A message that starts empty and is filled in as its frames arrive. */
-function newMessage(role: MessageRole, streaming = false): TranscriptMessage {
-    return { id: nextMessageId(), role, parts: [], mentions: [], streaming };
+function newMessage(role: MessageRole, streaming = false, time = ""): TranscriptMessage {
+    return { id: nextMessageId(), role, parts: [], mentions: [], streaming, time };
 }
 
 /**
@@ -71,8 +77,8 @@ function newMessage(role: MessageRole, streaming = false): TranscriptMessage {
  * The words are the ones the person typed, with the citation block taken off, and the citations are read
  * back out of that same block — live or replayed, this is the same frame, so it is read in one place.
  */
-function userMessage(said: string): TranscriptMessage {
-    return { ...newMessage("user"), parts: said ? [{ kind: "text", text: withoutReferences(said) }] : [], mentions: referenceEntries(said) };
+function userMessage(said: string, time = ""): TranscriptMessage {
+    return { ...newMessage("user", false, time), parts: said ? [{ kind: "text", text: withoutReferences(said) }] : [], mentions: referenceEntries(said) };
 }
 
 /** A sentence the agent said about its own work, or a failure of its own: one part, no streaming. */
@@ -92,7 +98,7 @@ export function transcriptEvent(messages: TranscriptMessage[], event: AgentEvent
         case "user":
             // The agent echoing what was said to it. It arrives when the agent says it arrived — including
             // in the middle of an answer, which is not this side's business to schedule.
-            return append(messages, userMessage(event.text || ""));
+            return append(messages, userMessage(event.text || "", event.time || ""));
         case "notice":
             // The agent's own system messages: only in the live stream, and only where they happened.
             return event.text ? append(messages, wholeMessage("system", event.text)) : messages;
@@ -118,6 +124,26 @@ export function transcriptEvent(messages: TranscriptMessage[], event: AgentEvent
             // or a tool the canvas runs itself. Nothing to draw in the transcript.
             return messages;
     }
+}
+
+/**
+ * A message's time, drawn the way the agent's own interface draws it.
+ *
+ * `MM/DD HH:MM:SS` in the reader's zone, and no year — the same layout AlayaCore's terminal adapter uses
+ * (`timestampLayout` in its `constants.go`), for the same reason: a transcript is read while it is
+ * happening, and the year is the one part of a date that never helps. The instant itself is the agent's,
+ * read off the frame (`TranscriptMessage.time`); this only renders it, so a conversation reloaded from
+ * its session file states the same hour as the one that watched it arrive.
+ *
+ * Empty for a message the agent gave no instant to — an SM `notice` or `error` — and for a value that is
+ * not a time at all, because a bubble with a wrong number on it is worse than one with none.
+ */
+export function formatMessageTime(iso: string): string {
+    if (!iso) return "";
+    const at = new Date(iso);
+    if (Number.isNaN(at.getTime())) return "";
+    const two = (value: number) => String(value).padStart(2, "0");
+    return `${two(at.getMonth() + 1)}/${two(at.getDate())} ${two(at.getHours())}:${two(at.getMinutes())}:${two(at.getSeconds())}`;
 }
 
 /**
@@ -253,7 +279,10 @@ function answerFrame(messages: TranscriptMessage[], event: AgentEvent): Transcri
     if (event.type === "tool_result") return settleCall(messages, event.callId || "", event);
     const at = messages.length - 1;
     if (at >= 0 && messages[at].role === "assistant" && messages[at].streaming) return replace(messages, at, grow(messages[at], event));
-    const opened = grow(newMessage("assistant", true), event);
+    // The bubble takes the time of the frame that opened it, and only that frame's: a bubble is one
+    // message, so it is dated when it opened and not when it finished, and a later frame of the same
+    // answer does not move it.
+    const opened = grow(newMessage("assistant", true, event.time || ""), event);
     // A frame that says nothing opens nothing: an empty bubble with a spinner in it looks like a turn
     // that is happening when nothing has arrived.
     return opened.parts.length ? [...messages, opened] : messages;

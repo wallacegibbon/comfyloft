@@ -52,6 +52,13 @@ type Session struct {
 	// while a connection reads it.
 	talk transcript
 
+	// times is when each content block opened, as the agent stated it — this side's copy for the pump to
+	// stamp the deltas it relays with, because a fragment carries an id and no time. The transcript keeps
+	// its own for the parts it folds. They hold the same facts and are not merged: each is written under
+	// the lock its own reader holds — this one around the turn, that one around the conversation — and
+	// agreeing on a frame is cheaper than the lock it would take to share one.
+	times blockTimes
+
 	// mu guards the watcher and the transcript above. The pump reads the process whether or not anyone is
 	// listening — a socket can be closed at any moment, and a reader that was only alive while a socket
 	// was would be stuck inside a blocking read nobody can interrupt.
@@ -149,7 +156,7 @@ func (s *Sessions) Connect(id string, opts SpawnOptions) (Connected, error) {
 		return Connected{}, err
 	}
 
-	session := &Session{ID: id, proc: proc, state: state, pending: map[string]chan toolAnswer{}, Log: s.Log}
+	session := &Session{ID: id, proc: proc, state: state, times: blockTimes{}, pending: map[string]chan toolAnswer{}, Log: s.Log}
 	// The conversation it replayed from its file is where this session's begins: the frames are what every
 	// page from here on is shown, and a process that starts in the middle of one is not a special case.
 	session.talk.keep(replay)
@@ -486,7 +493,7 @@ func (s *Session) pump() {
 		// state) does not fill the log.
 		s.stateMu.Lock()
 		before := s.state.destination()
-		change := turnStep(&s.state, frame, func(event Event) {
+		change := turnStep(&s.state, s.times, frame, func(event Event) {
 			// The session learns what it relays: a `steering` frame is the agent's statement about its queue, and
 			// the size it produces travels with the event, so no page has to keep the tally (#345).
 			if event.Type == "steering" {

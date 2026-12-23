@@ -273,6 +273,12 @@ first one, so the transcript alone cannot tell a page which of the two it is loo
 (with optional `images` as data URLs), `{"command":…,"args":…}` for one of AlayaCore's own settings,
 `{"cancel":true}`, `{"toolResult":…}` for a tool the agent asked for, and `{"close":true}`.
 
+A conversation event also carries `time`, and it is the agent's number and not this server's: RFC3339, the
+instant the block opened whose frame it is. That is what lets a page date every message with the hour it was
+said rather than the hour it arrived, and it is why a reload shows the same hour as the conversation that
+watched it happen — the frame carrying the instant is written into the session file too. No `SM` frame names
+one, so a `notice` and an `error` carry none, and a page draws no timestamp for them (decisions #382).
+
 `running` on that `turn` frame is the session's answer, and a turn begins where the prompt is written: a
 page that connects while the provider has not said anything yet is told somebody is working, and how long it
 has been. The agent's task frames are then what confirm that turn and what end it, and a turn with no task
