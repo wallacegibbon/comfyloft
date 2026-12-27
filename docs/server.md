@@ -702,6 +702,65 @@ configuration validation, resource catalogue validation against the real `resour
 the real workflow graphs (#130), and an end-to-end HTTP test that drives real image
 generation against an in-process fake ComfyUI.
 
+### Running the whole stack without ComfyUI
+
+The suite's fake lives in `_test.go` files, so it cannot be pointed at by a running server. For
+everything a test double cannot reach — the canvas in a browser, the MCP bridge, a long session, a
+GPU that is busy or absent — `tools/fakecomfy` is the same idea with a listening socket
+([`decisions.md`](decisions.md) #383):
+
+```bash
+make fakecomfy                     # a fake ComfyUI on 127.0.0.1:8188
+COMFY_URL=http://127.0.0.1:8188 make run
+
+make fakecomfy-run                 # both at once
+```
+
+It answers exactly the ten routes and the one socket `internal/comfy` uses, and nothing else — an
+unknown path is a 404, because a fake that answered everything with 200 would let a wrong assumption
+about the protocol pass.
+
+**The node catalogue is read off `workflows/`.** This is the part that makes it more than a stub.
+The availability scanner decides what the canvas may offer from `/object_info`, so a fake with a
+fixed list of classes would report every real graph as missing nodes and models and grey out the
+whole model list. Instead every `class_type` in every graph becomes a known class, and every model
+file a loader names becomes an installed option — the same single source the resource panel and the
+graphs share, so the two cannot disagree. Against the shipped workflows this reports 13/13
+available.
+
+**What a run produces.** Steps are counted with the server's own `EstimateStepPlan`, so the progress
+events line up with the plan the hub builds from the same graph and the bar means what it would on a
+real render. `/history` answers `{}` until the render is over, which is what ComfyUI does with a
+prompt it has not finished — answering early with a `running` status would exercise a branch the real
+server never takes. Images are generated PNGs that shift with the step, and audio is a synthesised
+WAV; both decode. **Video is a placeholder** unless `-video-file` names a real clip: there is no MP4
+encoder in the standard library, so a video run returns the right name, the right content type and a
+container header, enough for every server-side path and not enough for a player. The banner says so
+at startup.
+
+**Staging a failure** needs no restart, which is the one thing a Go test double cannot do:
+
+```bash
+curl -X POST localhost:8188/_fake/fail -d '{"where":"execution","message":"CUDA out of memory"}'
+curl -X POST localhost:8188/_fake/fail -d '{"where":"submit"}'   # node_errors on the next submit
+curl -s localhost:8188/_fake/state                              # jobs, sockets, unknown classes
+curl -X POST localhost:8188/_fake/reset
+```
+
+The `/` prefix keeps the control surface out of ComfyUI's namespace, so nothing this server sends can
+reach it by accident.
+
+**Two things it will not do.** It never points at a real ComfyUI installation: `-root` defaults to a
+temporary directory, because the server reads `/internal/folder_paths` to work out where it may
+install models, and a test run must not write into somebody's model folder. And it is permissive
+about graphs — a class its catalogue does not list is reported under `unknownClasses` on `/_fake/state`
+rather than rejected, since refusing would make it a second availability check.
+
+`tools/fakecomfy/fakecomfy_test.go` is the gate on it, and it drives the fake through
+`comfy.Client` and `comfy.DialWS` rather than through HTTP directly: `internal/comfy` is a
+hand-written client with its own expectations about shapes, and a fake that answered
+plausibly-but-differently would pass a smoke test and still break the server.
+
 ## What this server deliberately does not do
 
 Each of these was a feature somewhere else, and the reason it is absent is the reason it is worth having

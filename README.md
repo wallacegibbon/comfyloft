@@ -77,8 +77,8 @@ the canvas frontend is a self-contained subtree beside it (see Credits):
 ├── bin/               # build output (not tracked)
 ├── frontend/          # the canvas frontend (from the upstream project, since reworked)
 ├── docs/              # server API and env vars, the run protocol, the decisions record, open problems, runtime deps
-├── tools/             # development scripts and the dead-export check (`tools/deadcode`)
-├── Makefile           # make build / check / check-full / verify-static / frontend / frontend-check
+├── tools/             # development scripts, the dead-export check (`tools/deadcode`) and the fake ComfyUI (`tools/fakecomfy`)
+├── Makefile           # make build / check / check-full / verify-static / frontend / fakecomfy-run
 └── start.sh           # builds what is missing or out of date, then starts the server (serves the canvas)
 ```
 
@@ -136,6 +136,13 @@ cp .env.example .env   # adjust COMFY_URL / COMFYLOFT_SERVER_HOST for this machi
 Canvas and server `http://127.0.0.1:8190` — one process, one port: the server serves the bundle
 (docs/decisions.md #219).
 ComfyUI `http://127.0.0.1:8188` must already be running; the workbench only connects, never starts it.
+
+> **No ComfyUI on this machine?** `make fakecomfy` runs a stand-in on `:8188` that speaks the part of
+> ComfyUI's protocol this server calls, derives its node catalogue from `workflows/` (so all 13
+> shipped workflows scan as available) and returns decodable images and audio. Point `COMFY_URL` at it
+> and the whole workbench runs without a GPU. `make fakecomfy-run` starts both. Details, and the one
+> artifact it cannot fake (video): [`docs/server.md`](docs/server.md), *Running the whole stack
+> without ComfyUI*.
 
 > The canvas bundle `frontend/dist/` is build output and is not tracked. `./start.sh` rebuilds it when it is
 > missing or older than the sources it is built from, so a restart is enough; `make frontend` builds it

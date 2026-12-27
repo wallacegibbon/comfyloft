@@ -37,7 +37,7 @@ LDFLAGS := -s -w
 export CGO_ENABLED := 0
 
 .DEFAULT_GOAL := build
-.PHONY: build run test test-race test-v vet fmt fmt-check lint check check-full deadcode verify-static size clean tidy frontend frontend-deps frontend-check frontend-test frontend-clean help
+.PHONY: build run test fakecomfy fakecomfy-build fakecomfy-run test-race test-v vet fmt fmt-check lint check check-full deadcode verify-static size clean tidy frontend frontend-deps frontend-check frontend-test frontend-clean help
 
 build: ## Compile both binaries into bin/
 	@mkdir -p $(BIN_DIR)
@@ -78,6 +78,42 @@ frontend-clean: ## Remove the frontend build output
 
 test: ## Run the test suite
 	$(GO) test $(PKGS)
+
+# A ComfyUI stand-in, so the server can be run and driven without a GPU, a Python environment or a
+# model on disk. It answers the ten routes and the one socket internal/comfy uses, derives its node
+# catalogue from workflows/ so the availability scan reports the real graphs as installed, and
+# renders generated images and synthesised audio (see tools/fakecomfy).
+FAKECOMFY_PKG := ./tools/fakecomfy
+FAKECOMFY_ADDR ?= 127.0.0.1:8188
+
+fakecomfy: ## Run a fake ComfyUI on FAKECOMFY_ADDR (default 127.0.0.1:8188)
+	$(GO) run $(FAKECOMFY_PKG) -addr $(FAKECOMFY_ADDR) -verbose
+
+fakecomfy-build: ## Build the fake ComfyUI into bin/
+	@mkdir -p $(BIN_DIR)
+	$(GO) build $(GOFLAGS) -o $(BIN_DIR)/fakecomfy $(FAKECOMFY_PKG)
+	@echo "built $(BIN_DIR)/fakecomfy"
+
+# The whole stack without ComfyUI: the fake on :8188 and the server pointed at it on :8190.
+# A fake session keeps its own bookkeeping under tmp-fakecomfy/, a prefix .gitignore already reserves for
+# local test artifacts. A run against a fake ComfyUI is not work: writing it into the repository's own
+# data/tasks.json and canvases/ would put it beside the real ones, and "which of these are real?" is a
+# question nobody should have to answer after a test session.
+FAKECOMFY_STATE := tmp-fakecomfy
+
+fakecomfy-run: ## Run a fake ComfyUI and the server against it, with its own scratch state
+	@$(MAKE) --no-print-directory fakecomfy-build
+	@$(MAKE) --no-print-directory frontend-deps
+	@mkdir -p $(FAKECOMFY_STATE)/data $(FAKECOMFY_STATE)/canvases
+	@echo "fake session state: $(FAKECOMFY_STATE)/ — data and canvases live there, not in the repository's own"
+	@COMFY_URL=http://$(FAKECOMFY_ADDR) WEB_DIR=$(FRONTEND_DIR)/dist \
+		./bin/fakecomfy -addr $(FAKECOMFY_ADDR) & \
+	fake=$$!; \
+	trap 'kill $$fake 2>/dev/null' EXIT; \
+	sleep 1; \
+	DATA_DIR=$(FAKECOMFY_STATE)/data CANVAS_ROOT=$(FAKECOMFY_STATE)/canvases \
+	COMFY_URL=http://$(FAKECOMFY_ADDR) WEB_DIR=$(FRONTEND_DIR)/dist \
+		$(GO) run $(SERVER_PKG)
 
 # The Go half of frontend/scripts/check-exports.cjs: an exported identifier nothing outside its own file can
 # reach, and a private function nothing but its own declaration mentions. `go vet` does not look at reachability,
