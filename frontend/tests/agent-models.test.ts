@@ -22,7 +22,6 @@ const model = (overrides: Partial<Parameters<typeof modelSyncPayload>[0][number]
     reasoning1: { thinking: { type: "enabled" }, reasoning_effort: "high" },
     reasoning2: { thinking: { type: "enabled" }, reasoning_effort: "xhigh" },
     reasoningField: "reasoning_content",
-    serialToolCalls: true,
     inputModalities: ["image"],
     hasKey: true,
     ...overrides,
@@ -105,7 +104,7 @@ describe("modelDraftOf", () => {
     it("fills the rest of the entry too, and shows each reasoning block as the JSON it is", () => {
         const draft = modelDraftOf(model());
 
-        expect(draft).toMatchObject({ contextLimit: "1000000", maxTokens: "65536", reasoningField: "reasoning_content", serialToolCalls: true });
+        expect(draft).toMatchObject({ contextLimit: "1000000", maxTokens: "65536", reasoningField: "reasoning_content" });
         expect(JSON.parse(draft.reasoning1)).toEqual({ thinking: { type: "enabled" }, reasoning_effort: "high" });
         // Indented, because a person has to be able to read it in a textarea.
         expect(draft.reasoning1).toContain("\n");
@@ -118,18 +117,17 @@ describe("modelDraftOf", () => {
 });
 
 describe("the rest of a model's entry, as the form edits it", () => {
-    it("sends the token caps, the blocks, the reasoning field and the tool-call mode", () => {
+    it("sends the token caps, the blocks and the reasoning field", () => {
         const payload = modelSyncPayload([model()], {
             kind: "edit",
             id: 1,
-            draft: { ...draftOf(), contextLimit: "200000", maxTokens: "8192", reasoningField: "reasoning_text", serialToolCalls: false, reasoning0: `{"thinking":{"type":"disabled"}}` },
+            draft: { ...draftOf(), contextLimit: "200000", maxTokens: "8192", reasoningField: "reasoning_text", reasoning0: `{"thinking":{"type":"disabled"}}` },
         });
 
         expect(payload[0]).toMatchObject({
             "context-limit": 200000,
             "max-tokens": 8192,
             "reasoning-field": "reasoning_text",
-            "serial-tool-calls": false,
             "reasoning-0": { thinking: { type: "disabled" } },
         });
         // An untouched block travels as itself: it was shown, so it is sent back.

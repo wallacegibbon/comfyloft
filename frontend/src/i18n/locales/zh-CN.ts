@@ -885,7 +885,6 @@ export default {
             modelContextLimit: "上下文长度",
             modelMaxTokens: "最大输出 tokens",
             modelReasoningField: "推理字段名",
-            modelSerialToolCalls: "工具调用串行执行",
             modelInputModalities: "输入类型",
             modelInputModalitiesUnrestricted: "不声明：由协议决定（Chat Completions：图片、音频、视频；Responses：图片、文档、音频；Anthropic：图片、文档；Gemini：四种全部）。",
             modelInputModalitiesNote: "文本始终会发送；没有勾选的类型会换成一句「没有送达」的说明，不会真的发出去。",

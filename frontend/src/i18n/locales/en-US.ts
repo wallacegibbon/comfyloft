@@ -855,7 +855,6 @@ export default {
             modelContextLimit: "Context limit",
             modelMaxTokens: "Max output tokens",
             modelReasoningField: "Reasoning field",
-            modelSerialToolCalls: "Run tool calls one at a time",
             modelInputModalities: "Input types",
             modelInputModalitiesUnrestricted: "Not declared — the protocol decides (Chat Completions: images, audio, video; Responses: images, documents, audio; Anthropic: images, documents; Gemini: all four).",
             modelInputModalitiesNote: "Text always goes. A type that is not ticked is replaced with a note saying it was not delivered, rather than sent.",

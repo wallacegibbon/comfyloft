@@ -12,9 +12,9 @@ import type { AgentModelEdit } from "@/services/api/agent-models";
  * created, or one whose key the user has just retyped. An empty key field says nothing and changes nothing.
  *
  * Everything else in an entry is on the form (#249): the token caps, the three reasoning blocks as the JSON
- * they are, the response field that carries reasoning text, and whether a step's tool calls run one at a
- * time. The reasoning blocks are the one place where a blank field is an answer — a form showed the value,
- * so clearing the box removes the block, which is sent as `null`.
+ * they are, and the response field that carries reasoning text. The reasoning blocks are the one place where a
+ * blank field is an answer — a form showed the value, so clearing the box removes the block, which is sent as
+ * `null`.
  */
 /**
  * The protocols a model may name, in the order the form offers them, each with the key its name is drawn by.
@@ -51,7 +51,6 @@ export type ModelDraft = {
     reasoning2: string;
     /** The response key that carries reasoning text; "" leaves the provider's default. */
     reasoningField: string;
-    serialToolCalls: boolean;
     /**
      * Which input modalities the model declares, or `null` for "not declared".
      *
@@ -99,7 +98,6 @@ export const emptyModelDraft: ModelDraft = {
     reasoning1: "",
     reasoning2: "",
     reasoningField: "",
-    serialToolCalls: false,
     inputModalities: null,
 };
 
@@ -117,7 +115,6 @@ export function modelDraftOf(model: AgentModel): ModelDraft {
         reasoning1: reasoningText(model.reasoning1),
         reasoning2: reasoningText(model.reasoning2),
         reasoningField: model.reasoningField ?? "",
-        serialToolCalls: model.serialToolCalls === true,
         // `??` and not `||`: `[]` is a declaration ("no media") and has to stay one, while undefined and null
         // are the same thing here — a model the protocol decides for.
         inputModalities: model.inputModalities ?? null,
@@ -226,7 +223,6 @@ function editableOf(draft: ModelDraft): AgentModelEdit {
         "reasoning-0": reasoningValue(draft.reasoning0),
         "reasoning-1": reasoningValue(draft.reasoning1),
         "reasoning-2": reasoningValue(draft.reasoning2),
-        "serial-tool-calls": draft.serialToolCalls,
         // Always sent, `null` included: a switch turned off is an answer ("no line in model.conf"), and a
         // field left out would keep the stored declaration instead — the opposite of what was chosen.
         "input-modalities": draft.inputModalities,

@@ -170,7 +170,6 @@ func modelsAnswer(models []agentconf.Model, problems []string) map[string]any {
 			Reasoning1:      model.Reasoning1,
 			Reasoning2:      model.Reasoning2,
 			ReasoningField:  model.ReasoningField,
-			SerialToolCalls: model.SerialToolCalls,
 			InputModalities: model.InputModalities,
 		})
 	}
@@ -200,7 +199,6 @@ type modelEdit struct {
 	Reasoning1      json.RawMessage `json:"reasoning-1"`
 	Reasoning2      json.RawMessage `json:"reasoning-2"`
 	ReasoningField  *string         `json:"reasoning-field"`
-	SerialToolCalls *bool           `json:"serial-tool-calls"`
 	InputModalities json.RawMessage `json:"input-modalities"`
 }
 
@@ -261,9 +259,6 @@ func mergeModels(stored []agentconf.Model, edits []modelEdit) ([]agentconf.Model
 		}
 		if edit.ReasoningField != nil {
 			model.ReasoningField = *edit.ReasoningField
-		}
-		if edit.SerialToolCalls != nil {
-			model.SerialToolCalls = *edit.SerialToolCalls
 		}
 		if edit.APIKey != nil && *edit.APIKey != "" {
 			model.APIKey = *edit.APIKey

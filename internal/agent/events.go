@@ -56,8 +56,8 @@ type Event struct {
 	// so a page that comes back has no way to tell the two apart from the transcript alone. This is the one
 	// fact that tells them apart, and the server is the only side that knows it.
 	//
-	// Always stated, never omitted, for the reason `serialToolCalls` is: an absent field would read as
-	// "not running", and a false answer is not the same thing as no answer.
+	// Always stated, never omitted: an absent field would read as "not running", and a false answer is not
+	// the same thing as no answer.
 	Running bool `json:"running"`
 
 	// turn: how long the turn in flight had been running when this frame was written — the one thing a page
@@ -136,14 +136,10 @@ type Model struct {
 	Reasoning2 json.RawMessage `json:"reasoning2,omitempty"`
 	// The response key that carries reasoning text for this endpoint; empty means the provider's default.
 	ReasoningField string `json:"reasoningField,omitempty"`
-	// Whether a step's tool calls run one at a time. Always stated, never omitted: an absent field would
-	// read as "not known", and false is the answer that means "run them in parallel" (#249).
-	SerialToolCalls bool `json:"serialToolCalls"`
 	// The input modalities this model declares, exactly as `model.conf` holds them: nil is "not declared"
 	// — the protocol decides what it is sent — and an empty list is a declaration too, meaning no media
-	// at all. Always stated, never omitted, for the reason `serialToolCalls` is: `[]` travelling as an
-	// absent field would read as "not declared", which is a model the protocol sends media to — the opposite
-	// of what the file says (#256).
+	// at all. Always stated, never omitted: `[]` travelling as an absent field would read as "not declared",
+	// which is a model the protocol sends media to — the opposite of what the file says (#256).
 	InputModalities []string `json:"inputModalities"`
 }
 
@@ -167,7 +163,6 @@ type modelEntry struct {
 	Reasoning1      json.RawMessage `json:"reasoning-1"`
 	Reasoning2      json.RawMessage `json:"reasoning-2"`
 	ReasoningField  string          `json:"reasoning-field"`
-	SerialToolCalls bool            `json:"serial-tool-calls"`
 	InputModalities []string        `json:"input-modalities"`
 }
 
@@ -187,7 +182,6 @@ func (e modelEntry) model() Model {
 		Reasoning1:      rawOrNil(e.Reasoning1),
 		Reasoning2:      rawOrNil(e.Reasoning2),
 		ReasoningField:  e.ReasoningField,
-		SerialToolCalls: e.SerialToolCalls,
 		InputModalities: e.InputModalities,
 	}
 }

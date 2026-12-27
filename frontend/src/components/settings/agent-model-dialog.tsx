@@ -14,7 +14,7 @@ import { INPUT_MEDIA, MODEL_PROTOCOLS, modelDraftComplete, reasoningError, withM
  *
  * It is a dialog rather than a row of inputs under the list, because a model *is* a small document —
  * AlayaCore's entry has a name, an id, an address, a protocol, a key, two token caps, three reasoning blocks,
- * two switches and the input types it declares, and no two of them belong on one line (#249, #256). The list
+ * a switch and the input types it declares, and no two of them belong on one line (#249, #256). The list
  * behind it stays a list.
  *
  * Add and edit are the same form. What differs is the key: a model that exists has one the page has never
@@ -118,12 +118,6 @@ export function AgentModelDialog({ draft: initial, editing, onCancel, onSave }: 
             </div>
             <Field label={t("config.preferences.modelReasoningField")} className="mb-3">
                 <Input value={draft.reasoningField} placeholder="reasoning_content" onChange={(event) => change({ reasoningField: event.target.value })} />
-            </Field>
-            <Field className="mb-3">
-                <div className="flex items-center justify-between gap-3">
-                    <span className="text-sm">{t("config.preferences.modelSerialToolCalls")}</span>
-                    <Switch checked={draft.serialToolCalls} onChange={(serialToolCalls) => change({ serialToolCalls })} />
-                </div>
             </Field>
             <div className="mb-1 text-xs text-stone-500">{t("config.preferences.modelReasoningNote")}</div>
             {reasoning.map(({ key, label }) => {

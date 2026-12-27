@@ -29,7 +29,6 @@ reasoning-0: {"thinking":{"type":"disabled"}}
 reasoning-1: {"reasoning_effort":"medium"}
 reasoning-2: {"reasoning_effort":"xhigh"}
 reasoning-field: reasoning_content
-serial-tool-calls: true
 input-modalities: ["text","image"]
 
 ---
@@ -65,8 +64,8 @@ func TestParseAndFormatRoundTrip(t *testing.T) {
 	if string(first.Reasoning1) != `{"reasoning_effort":"medium"}` {
 		t.Errorf("reasoning-1 = %s", first.Reasoning1)
 	}
-	if first.ReasoningField != "reasoning_content" || !first.SerialToolCalls {
-		t.Errorf("reasoning-field/serial-tool-calls = %q/%t", first.ReasoningField, first.SerialToolCalls)
+	if first.ReasoningField != "reasoning_content" {
+		t.Errorf("reasoning-field = %q", first.ReasoningField)
 	}
 	if !slices.Equal(first.InputModalities, []string{"text", "image"}) {
 		t.Errorf("input-modalities = %v", first.InputModalities)
@@ -123,7 +122,6 @@ func TestFormatModelsIsTheShapeAlayaCoreWrites(t *testing.T) {
 		MaxTokens:       65536,
 		Reasoning1:      json.RawMessage(`{"reasoning_effort":"medium"}`),
 		ReasoningField:  "reasoning_content",
-		SerialToolCalls: true,
 		InputModalities: []string{"image"},
 	}}))
 	want := `name: "V100 / Qwen"
@@ -135,7 +133,6 @@ context-limit: 262144
 max-tokens: 65536
 reasoning-1: {"reasoning_effort":"medium"}
 reasoning-field: "reasoning_content"
-serial-tool-calls: true
 input-modalities: ["image"]
 `
 	if got != want {
@@ -145,7 +142,7 @@ input-modalities: ["image"]
 	// And the zero value of every omitted field is absent, with the five strings still stated: `api-key: ""`
 	// is how a model with no key says so.
 	bare := string(FormatModels([]Model{{Name: "x", ProtocolType: "openai-chat-completions", BaseURL: "http://h/v1", ModelID: "m"}}))
-	for _, absent := range []string{"context-limit", "max-tokens", "reasoning-", "reasoning-field", "serial-tool-calls", "input-modalities"} {
+	for _, absent := range []string{"context-limit", "max-tokens", "reasoning-", "reasoning-field", "input-modalities"} {
 		if strings.Contains(bare, absent) {
 			t.Errorf("a zero %s was written anyway:\n%s", absent, bare)
 		}
@@ -169,14 +166,13 @@ api_key: "sk-one"
 model_name: "qwen3.8-27b"
 context_limit: 262144
 reasoning_1: {"reasoning_effort":"medium"}
-serial_tool_calls: true
 input_modalities: ["image"]
 `))
 	if len(models) != 1 {
 		t.Fatalf("parsed %d model(s), want the one", len(models))
 	}
 	model := models[0]
-	if model.BaseURL != "http://172.16.9.7:9999/v1" || model.ModelID != "qwen3.8-27b" || model.ContextLimit != 262144 || !model.SerialToolCalls {
+	if model.BaseURL != "http://172.16.9.7:9999/v1" || model.ModelID != "qwen3.8-27b" || model.ContextLimit != 262144 {
 		t.Errorf("the settings were not read: %+v", model)
 	}
 	if string(model.Reasoning1) != `{"reasoning_effort":"medium"}` || !slices.Equal(model.InputModalities, []string{"image"}) {
@@ -196,12 +192,12 @@ input_modalities: ["image"]
 	}
 
 	written := string(FormatModels([]Model{model}))
-	for _, old := range []string{"protocol_type", "base_url", "api_key", "model_name", "context_limit", "reasoning_1", "serial_tool_calls", "input_modalities"} {
+	for _, old := range []string{"protocol_type", "base_url", "api_key", "model_name", "context_limit", "reasoning_1", "input_modalities"} {
 		if strings.Contains(written, old+":") {
 			t.Errorf("the older spelling survived the rewrite:\n%s", written)
 		}
 	}
-	for _, current := range []string{"protocol-type:", "base-url:", "api-key:", "model-id:", "context-limit:", "serial-tool-calls:", "input-modalities:"} {
+	for _, current := range []string{"protocol-type:", "base-url:", "api-key:", "model-id:", "context-limit:", "input-modalities:"} {
 		if !strings.Contains(written, current) {
 			t.Errorf("%s is not in what was written:\n%s", current, written)
 		}
@@ -254,7 +250,6 @@ model-id: "m"
 context-limit: 262144k
 reasoning-1: {"thinking":{"type":"enabled"}
 input-modalities: [image]
-serial-tool-calls: sometimes
 oracle: "what a newer core reads"
 `
 	models, problems := ParseModels([]byte(content))
@@ -262,18 +257,18 @@ oracle: "what a newer core reads"
 		t.Fatalf("parsed %d model(s), want the one", len(models))
 	}
 	model := models[0]
-	if model.ContextLimit != 0 || model.Reasoning1 != nil || model.InputModalities != nil || model.SerialToolCalls {
+	if model.ContextLimit != 0 || model.Reasoning1 != nil || model.InputModalities != nil {
 		t.Errorf("a value that does not parse was read as something: %+v", model)
 	}
 	// Every line it could not read is named, because the form shows an empty field where the file says
 	// something — and a silence there looks like a field nobody set.
-	keys := []string{"context-limit", "reasoning-1", "input-modalities", "serial-tool-calls", "oracle"}
+	keys := []string{"context-limit", "reasoning-1", "input-modalities", "oracle"}
 	if len(problems) != len(keys) {
 		t.Fatalf("problems = %v, want one per line this build could not read", problems)
 	}
 	for index, problem := range problems {
 		// Each says what it did: `dropped` for a value nothing can read, `kept` for a key another core may.
-		wanted := []string{"dropped", "dropped", "dropped", "dropped", "kept"}
+		wanted := []string{"dropped", "dropped", "dropped", "kept"}
 		if !strings.Contains(problem, keys[index]) || !strings.Contains(problem, wanted[index]) {
 			t.Errorf("problem %d = %q, want it to name the key and say it was %s", index, problem, wanted[index])
 		}
@@ -288,7 +283,7 @@ oracle: "what a newer core reads"
 	}
 	// What nothing can read is gone: the form was showing an empty field where the file said something, and a
 	// save writes what the form holds.
-	for _, dropped := range []string{"262144k", "input-modalities", "serial-tool-calls", "reasoning-1"} {
+	for _, dropped := range []string{"262144k", "input-modalities", "reasoning-1"} {
 		if strings.Contains(written, dropped) {
 			t.Errorf("%q survived a save it cannot survive:\n%s", dropped, written)
 		}

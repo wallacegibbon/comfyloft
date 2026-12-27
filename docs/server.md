@@ -224,7 +224,7 @@ back what AlayaCore says. The server owns no wording, no model choice and no sta
 | -------- | ------------------------------ | ---------------------------------------------------------------------------------------------------- |
 | `GET`    | `/api/agent/socket/{session}`  | One agent process, named by the client, both directions. A canvas's conversation is kept inside it. |
 | `DELETE` | `/api/agent/session/{session}` | Forget a conversation: releases the process and removes the file. Idempotent. |
-| `GET`    | `/api/agent/models`            | The agent's models, read from `model.conf`: `{models: [{id, name, protocolType, baseUrl, modelId, contextLimit, maxTokens, reasoning0-2, reasoningField, serialToolCalls, inputModalities, hasKey}], problems}`, never a key. No agent process is needed (decisions #363). |
+| `GET`    | `/api/agent/models`            | The agent's models, read from `model.conf`: `{models: [{id, name, protocolType, baseUrl, modelId, contextLimit, maxTokens, reasoning0-2, reasoningField, inputModalities, hasKey}], problems}`, never a key. No agent process is needed (decisions #363). |
 | `PUT`    | `/api/agent/models`            | Write the whole list — the page's order, so a missing model is a deleted one. An entry without an `api-key` keeps the stored one; `null` removes a reasoning block or the modality declaration. A model that states no key at all is refused (400), because the agent rejects such a block at load (decisions #380). The file is written, then every live agent is told to re-read it. |
 | `POST`   | `/mcp` (own listener)          | The agent's tools, reached through `comfyloft-mcp`. Loopback only — never the address above.      |
 
@@ -505,7 +505,7 @@ models, and adding, changing or removing one puts the whole list back, which the
 one copy of it here is `internal/agentconf`; the page never sees a key, and never has to.
 
 The form covers the entry rather than a corner of it (#249): the name, the model id, the address, the
-protocol, the key, `context-limit`, `max-tokens`, `reasoning-field`, `serial-tool-calls` and the three
+protocol, the key, `context-limit`, `max-tokens`, `reasoning-field` and the three
 reasoning blocks, each written as the JSON it is. The protocol is one of four — `openai-chat-completions`,
 `openai-responses`, `anthropic-messages`, `google-generate-content` — each naming a wire rather than a vendor
 (#376): a file that says `openai` names a vendor, and AlayaCore refuses it at load. A block that will not parse keeps the form from saving, and

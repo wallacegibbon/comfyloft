@@ -44,7 +44,6 @@ export type AgentModelEdit = {
     "reasoning-1"?: unknown;
     "reasoning-2"?: unknown;
     "reasoning-field"?: string;
-    "serial-tool-calls"?: boolean;
     "input-modalities"?: string[] | null;
     /** Only when this page has one to give: a model being created, or one whose key was just retyped. */
     "api-key"?: string;

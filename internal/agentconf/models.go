@@ -26,7 +26,6 @@ const (
 	keyReasoning1      = "reasoning-1"
 	keyReasoning2      = "reasoning-2"
 	keyReasoningField  = "reasoning-field"
-	keySerialToolCalls = "serial-tool-calls"
 	keyInputModalities = "input-modalities"
 )
 
@@ -42,19 +41,18 @@ var reasoningKeys = [3]string{keyReasoning0, keyReasoning1, keyReasoning2}
 // operator would be back to a text editor. So an old key is read as what it always was, said once per block,
 // and written back in this build's spelling: the first save converts the file, and no line survives it twice.
 var beforeV22 = map[string]string{
-	"protocol_type":     keyProtocolType,
-	"base_url":          keyBaseURL,
-	"api_key":           keyAPIKey,
-	"model_name":        keyModelID,
-	"model_id":          keyModelID,
-	"context_limit":     keyContextLimit,
-	"max_tokens":        keyMaxTokens,
-	"reasoning_0":       keyReasoning0,
-	"reasoning_1":       keyReasoning1,
-	"reasoning_2":       keyReasoning2,
-	"reasoning_field":   keyReasoningField,
-	"serial_tool_calls": keySerialToolCalls,
-	"input_modalities":  keyInputModalities,
+	"protocol_type":    keyProtocolType,
+	"base_url":         keyBaseURL,
+	"api_key":          keyAPIKey,
+	"model_name":       keyModelID,
+	"model_id":         keyModelID,
+	"context_limit":    keyContextLimit,
+	"max_tokens":       keyMaxTokens,
+	"reasoning_0":      keyReasoning0,
+	"reasoning_1":      keyReasoning1,
+	"reasoning_2":      keyReasoning2,
+	"reasoning_field":  keyReasoningField,
+	"input_modalities": keyInputModalities,
 }
 
 // Model is one block of `model.conf`: every field AlayaCore reads from it.
@@ -69,14 +67,13 @@ type Model struct {
 	APIKey       string
 	// ModelID is the identifier the endpoint resolves, beside `Name`, which is the label a person reads. v22
 	// renamed it from `model_name`: the two are not the same thing, and the old name said the wrong one.
-	ModelID         string
-	ContextLimit    int
-	MaxTokens       int
-	Reasoning0      json.RawMessage
-	Reasoning1      json.RawMessage
-	Reasoning2      json.RawMessage
-	ReasoningField  string
-	SerialToolCalls bool
+	ModelID        string
+	ContextLimit   int
+	MaxTokens      int
+	Reasoning0     json.RawMessage
+	Reasoning1     json.RawMessage
+	Reasoning2     json.RawMessage
+	ReasoningField string
 	// InputModalities is nil for a model that declares nothing — the protocol decides what it is sent — and
 	// an empty slice for one that declares it takes no media. The two are different settings (`[]` and
 	// `["text"]` are one model), which is why this is a slice and not a list with a separate switch.
@@ -184,14 +181,6 @@ func readModel(fields []field, extra *[]string) (Model, []string) {
 			} else {
 				model.MaxTokens = value
 			}
-		case keySerialToolCalls:
-			switch strings.ToLower(f.value) {
-			case "", "false", "0", "no", "off":
-			case "true", "1", "yes", "on":
-				model.SerialToolCalls = true
-			default:
-				drop(fmt.Sprintf("%s: %q is not true or false — dropped, so the model runs its tools in parallel", f.key, f.value))
-			}
 		case keyReasoning0, keyReasoning1, keyReasoning2:
 			if f.value == "" {
 				continue
@@ -267,9 +256,6 @@ func (m Model) format() string {
 	}
 	if m.ReasoningField != "" {
 		w.line(keyReasoningField, quote(m.ReasoningField))
-	}
-	if m.SerialToolCalls {
-		w.line(keySerialToolCalls, "true")
 	}
 	if m.InputModalities != nil {
 		// `[]` and `["text"]` are one model to AlayaCore, and `[]` has to stay `[]`: an absent line would

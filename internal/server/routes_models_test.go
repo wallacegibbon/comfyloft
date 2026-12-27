@@ -37,7 +37,6 @@ base-url: "https://api.deepseek.com"
 api-key: "sk-two"
 model-id: "deepseek-flash"
 reasoning-1: {"reasoning_effort":"medium"}
-serial-tool-calls: true
 input-modalities: []
 future_option: "kept"
 `
@@ -101,7 +100,7 @@ func TestTheModelEditorNeedsNoAgent(t *testing.T) {
 		t.Errorf("first model = %v", first)
 	}
 	if first["hasKey"] != true || first["maxTokens"] != float64(65536) {
-		t.Errorf("first model's key, cap or tool-call mode = %v", first)
+		t.Errorf("first model's key or cap = %v", first)
 	}
 	if encoded, _ := json.Marshal(payload); strings.Contains(string(encoded), "sk-one") || strings.Contains(string(encoded), "sk-two") {
 		t.Fatalf("a key travelled to the page: %s", encoded)
@@ -109,9 +108,6 @@ func TestTheModelEditorNeedsNoAgent(t *testing.T) {
 	// `[]` reaches the page as an empty declaration, not as "not declared": the two are different settings.
 	if list, ok := models[1]["inputModalities"].([]any); !ok || len(list) != 0 {
 		t.Errorf("an empty declaration came out as %v", models[1]["inputModalities"])
-	}
-	if models[1]["serialToolCalls"] != true {
-		t.Errorf("serial-tool-calls came out as %v", models[1]["serialToolCalls"])
 	}
 	// The one line this build does not write is reported as a note and left where it is: a newer AlayaCore may
 	// read it, and deleting it is this server's call to make only if nobody can use it.
@@ -143,9 +139,9 @@ func TestTheModelEditorNeedsNoAgent(t *testing.T) {
 		t.Fatalf("read model.conf: %v", err)
 	}
 	file := string(written)
-	// The kept model: the page's name, and the key, the reasoning block, the tool-call mode, the declaration
+	// The kept model: the page's name, and the key, the reasoning block, the declaration
 	// and the unknown line it never saw.
-	for _, want := range []string{`name: "DeepSeek / renamed"`, `api-key: "sk-two"`, `reasoning-1: {"reasoning_effort":"medium"}`, "serial-tool-calls: true", `future_option: "kept"`, "input-modalities: []"} {
+	for _, want := range []string{`name: "DeepSeek / renamed"`, `api-key: "sk-two"`, `reasoning-1: {"reasoning_effort":"medium"}`, `future_option: "kept"`, "input-modalities: []"} {
 		if !strings.Contains(file, want) {
 			t.Errorf("the kept model lost %q:\n%s", want, file)
 		}
