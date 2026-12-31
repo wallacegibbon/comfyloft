@@ -17,6 +17,12 @@
  * loses its subject — a transcript that quietly stops saying which file was read. A tool that is not
  * in it — the canvas's own, whose arguments are ids and whose line already sits in the panel that drew the
  * canvas — has no subject, and the line stays as it was.
+ *
+ * The argument *names* moved one generation later and are worth naming separately, because they fail
+ * differently: at message-version 27 `read`'s range arguments lost their hyphens, `start-line`/`num-lines`
+ * becoming `start`/`count`. A field that names a retired argument is not a missing tool — the call still
+ * draws its subject, since `path` never had a separator — so the range half alone goes empty, and a
+ * transcript that stops saying *where* in the file looks like a read that asked for all of it.
  */
 
 /** One narrowing argument, drawn as `label=value` — AlayaCore's own words for it in its terminal. */
@@ -27,8 +33,8 @@ const SUBJECTS: Record<string, { field: string; range?: Narrowing[] }> = {
     read: {
         field: "path",
         range: [
-            { field: "start-line", label: "start" },
-            { field: "num-lines", label: "count" },
+            { field: "start", label: "start" },
+            { field: "count", label: "count" },
         ],
     },
     edit: { field: "path" },
@@ -61,7 +67,7 @@ export function toolSubjectOf(name: string, input: string | undefined): { subjec
     if (typeof value !== "string") return NOTHING;
     const subject = value.replace(/\s+/g, " ").trim();
     if (!subject) return NOTHING;
-    // A narrowing the call did not make is not drawn: `start-line: 0` is AlayaCore's "from the top", not a
+    // A narrowing the call did not make is not drawn: `start: 0` is AlayaCore's "from the top", not a
     // place in the file, so a read of the first 40 lines says `count=40` and nothing about a start.
     const range = (spec.range ?? [])
         .flatMap(({ field, label }) => {

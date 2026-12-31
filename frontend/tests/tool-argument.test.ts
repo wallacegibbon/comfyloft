@@ -5,11 +5,12 @@ import { toolSubjectOf } from "@/lib/canvas/tool-argument";
 // The tool names here are AlayaCore's as of message-version 25: `read`, `edit`, `write` and `shell`.
 // They took the bare verb at 24 (from `read-file`, `write-file`, `edit-file`, `execute-command`) and
 // `search-content` is gone outright — code search is `rg` through `shell` — so no case names it.
+// The argument names are the v27 ones: `start`/`count`, not `start-line`/`num-lines`.
 
 describe("what a tool call is about", () => {
     it("names the file a file tool touched", () => {
         expect(toolSubjectOf("read", '{"path":"frontend/src/main.tsx"}').subject).toBe("frontend/src/main.tsx");
-        expect(toolSubjectOf("edit", '{"path":"a.go","old-string":"x","new-string":"y"}').subject).toBe("a.go");
+        expect(toolSubjectOf("edit", '{"path":"a.go","old":"x","new":"y"}').subject).toBe("a.go");
         expect(toolSubjectOf("write", '{"path":"/tmp/a.txt","content":""}').subject).toBe("/tmp/a.txt");
     });
 
@@ -22,19 +23,26 @@ describe("what a tool call is about", () => {
     });
 
     it("says which part of the file a read asked for", () => {
-        expect(toolSubjectOf("read", '{"path":"a.go","start-line":12,"num-lines":40}').range).toBe("start=12, count=40");
+        expect(toolSubjectOf("read", '{"path":"a.go","start":12,"count":40}').range).toBe("start=12, count=40");
         // A start with no count is where it began and nothing about where it ended.
-        expect(toolSubjectOf("read", '{"path":"a.go","start-line":12}').range).toBe("start=12");
+        expect(toolSubjectOf("read", '{"path":"a.go","start":12}').range).toBe("start=12");
         // Zero is AlayaCore's "from the top" and "to the end", not a place in the file.
-        expect(toolSubjectOf("read", '{"path":"a.go","start-line":0,"num-lines":40}').range).toBe("count=40");
-        expect(toolSubjectOf("read", '{"path":"a.go","start-line":0,"num-lines":0}').range).toBe("");
+        expect(toolSubjectOf("read", '{"path":"a.go","start":0,"count":40}').range).toBe("count=40");
+        expect(toolSubjectOf("read", '{"path":"a.go","start":0,"count":0}').range).toBe("");
         expect(toolSubjectOf("read", '{"path":"a.go"}').range).toBe("");
+    });
+
+    it("draws no range from the spelling the agent retired at 27", () => {
+        // The hyphenated names match no field any more, so a call written with them keeps its subject and
+        // loses only its range. Pinned because the failure is silent: the line still draws, and a reader
+        // cannot tell a range that was not asked for from one this side stopped reading.
+        expect(toolSubjectOf("read", '{"path":"a.go","start-line":12,"num-lines":40}')).toEqual({ subject: "a.go", range: "" });
     });
 
     it("has no range for a tool that takes none", () => {
         // Only a file read is about a place inside the file; a command is the whole command.
-        expect(toolSubjectOf("shell", '{"command":"ls","start-line":12}').range).toBe("");
-        expect(toolSubjectOf("write", '{"path":"a.go","num-lines":3}').range).toBe("");
+        expect(toolSubjectOf("shell", '{"command":"ls","start":12}').range).toBe("");
+        expect(toolSubjectOf("write", '{"path":"a.go","count":3}').range).toBe("");
     });
 
     it("has nothing to say about a tool whose arguments are not words", () => {
@@ -63,7 +71,7 @@ describe("what a tool call is about", () => {
 
     it("draws no range without a subject to narrow", () => {
         // Numbers about a file it could not name are numbers about nothing.
-        expect(toolSubjectOf("read", '{"start-line":12,"num-lines":40}')).toEqual({ subject: "", range: "" });
-        expect(toolSubjectOf("read", '{"path":"","num-lines":40}')).toEqual({ subject: "", range: "" });
+        expect(toolSubjectOf("read", '{"start":12,"count":40}')).toEqual({ subject: "", range: "" });
+        expect(toolSubjectOf("read", '{"path":"","count":40}')).toEqual({ subject: "", range: "" });
     });
 });
